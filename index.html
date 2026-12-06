@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Iranians stand united against the regime: map of the protests</title>
+  <meta name="description" content="An interactive map of protests by Iranians since 28 December 2025, inside Iran and in cities around the world, with the sources for each one.">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="referrer" content="no-referrer">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Iranians stand united against the regime">
+  <meta property="og:description" content="An interactive map of protests by Iranians since 28 December 2025, inside Iran and in cities around the world, with the sources for each one.">
+  <meta property="og:image" content="https://jaspertrp.github.io/iran-protests/og.png">
+  <meta property="og:url" content="https://jaspertrp.github.io/iran-protests/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="title">
+        <h1>Iranians stand united against the regime</h1>
+        <p id="summary" class="muted">Loading the protests</p>
+      </div>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" id="tab-map" aria-pressed="true">Map</button>
+          <button type="button" id="tab-list" aria-pressed="false">List</button>
+        </div>
+        <input id="search" type="search" placeholder="Search place, country or text" aria-label="Search protests">
+        <a id="add" class="btn primary" target="_blank" rel="noopener noreferrer" hidden>Add a protest</a>
+      </div>
+    </header>
+
+    <div class="filters">
+      <div class="chips" role="group" aria-label="Where">
+        <button type="button" class="chip" data-region="">Everywhere</button>
+        <button type="button" class="chip" data-region="in"><span class="dot red"></span>Inside Iran</button>
+        <button type="button" class="chip" data-region="out"><span class="dot gold"></span>Abroad</button>
+      </div>
+      <button type="button" id="more" class="btn ghost phone-only" aria-expanded="false">Filters</button>
+      <div class="extra" id="extra">
+        <select id="kind" aria-label="Kind of protest"></select>
+        <select id="country" aria-label="Country abroad"></select>
+        <label class="check"><input type="checkbox" id="js"> Javid Shah chanted or written</label>
+        <label class="check" id="links-label"><input type="checkbox" id="links" checked> Lines to Tehran</label>
+      </div>
+      <button type="button" id="prov-chip" class="chip on" hidden></button>
+      <button type="button" id="clear" class="btn ghost" hidden>Clear filters</button>
+    </div>
+
+    <main class="main">
+      <section class="stage">
+        <div class="view">
+          <div id="map" aria-label="Map of the protests"></div>
+          <div id="list" hidden></div>
+          <div class="mapctl" id="mapctl">
+            <button type="button" id="fit-world">World</button>
+            <button type="button" id="fit-iran">Iran</button>
+          </div>
+          <ul class="legend" id="legend">
+            <li><span class="dot red"></span>Protests inside Iran</li>
+            <li><span class="dot gold"></span>Protests abroad</li>
+            <li id="legend-links"><span class="line"></span>Line from Tehran to a city abroad</li>
+            <li class="muted">A bigger dot means more protests</li>
+          </ul>
+          <div class="float day" id="day" hidden></div>
+          <div class="float empty" id="empty" hidden></div>
+        </div>
+        <div class="timeline">
+          <button type="button" id="play" class="btn outline">Play</button>
+          <div class="track">
+            <svg id="hist" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="range">
+              <div class="rail"></div>
+              <div class="fill" id="fill"></div>
+              <input type="range" id="from" min="0" max="1" step="1" value="0" aria-label="First day shown">
+              <input type="range" id="to" min="0" max="1" step="1" value="1" aria-label="Last day shown">
+            </div>
+          </div>
+          <div class="period">
+            <span id="period"></span>
+            <button type="button" id="whole" class="link" hidden>Show whole period</button>
+            <span id="whole-note" class="muted">Whole period</span>
+          </div>
+        </div>
+      </section>
+      <aside id="panel" class="panel" aria-live="polite"></aside>
+    </main>
+  </div>
+  <noscript><p class="noscript">This map needs JavaScript. The data behind it is in the file data/protests.json.</p></noscript>
+  <script src="assets/leaflet/leaflet.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
