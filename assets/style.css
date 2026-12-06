@@ -146,6 +146,8 @@ select {
 .float.day { top: 10px; right: 10px; pointer-events: none; display: flex; flex-direction: column; }
 .float.day strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .float.day span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Until the protests are loaded, the controls can't do anything yet, so they look and act switched off. */
+.loading .tools, .loading .filters, .loading .timeline, .loading .mapctl { opacity: 0.45; pointer-events: none; }
 .float.empty { top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 28px); }
 
 /* List */

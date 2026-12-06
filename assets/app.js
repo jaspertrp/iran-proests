@@ -1234,6 +1234,7 @@
 
   function start(raw) {
     data = buildData(raw);
+    $("app").classList.remove("loading");
     sortCountryNames();
     readHash();
     fillSelects();
@@ -1258,6 +1259,7 @@
       .then(start)
       .catch(function (error) {
         $("summary").textContent = "Couldn't load the protests";
+        $("empty").textContent = "Couldn't load the protests";
         var panel = $("panel");
         panel.textContent = "";
         append(panel, el("div", { class: "scroll" },
