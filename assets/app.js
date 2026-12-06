@@ -406,6 +406,9 @@
   var linksLine = null;
   var ring = null;
   var dots = new Map();
+  var zooming = false;      // true while the map moves to another zoom level
+  var pendingFocus = null;  // where to move the map once that zoom is done
+  var fitPending = false;   // the filters changed while the list was open: fit the map when it shows again
 
   function reducedMotion() { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
 
@@ -443,17 +446,19 @@
     map.options.zoomSnap = 1;
   }
 
-  function shownPoints() {
-    var points = [];
-    dots.forEach(function (dot) { if (dot.shown) points.push([dot.place.lat, dot.place.lon]); });
-    return points;
-  }
-
+  // Fits the map to the dots that are shown. Abroad the map stops at the level of a country or region,
+  // because one city is one dot there and the land is drawn with less detail far from Iran.
   function fitShown() {
-    var points = shownPoints();
+    var points = [];
+    var insideIran = false;
+    dots.forEach(function (dot) {
+      if (!dot.shown) return;
+      points.push([dot.place.lat, dot.place.lon]);
+      if (dot.place.group === "in") insideIran = true;
+    });
     if (points.length === 0) return;
     if (!hasFilters()) { fitTo(WORLD, 5); return; }
-    fitTo(L.latLngBounds(points).pad(0.12), 9);
+    fitTo(L.latLngBounds(points).pad(0.12), insideIran ? 9 : 7);
   }
 
   function initMap() {
@@ -471,11 +476,30 @@
     linksLine = L.polyline([], { renderer: canvas, interactive: false, weight: 0.8, opacity: 0.38, color: GOLD }).addTo(map);
     dotLayer = L.layerGroup().addTo(map);
     ring = L.circleMarker(TEHRAN, { renderer: canvas, radius: 10, weight: 2, fill: false, opacity: 0, interactive: false, color: "#ffffff" }).addTo(map);
-    map.on("zoomend", paint);
-    map.on("moveend", drawLabels);
+    // While the map moves to another zoom level, the dots and the names are left alone: drawn halfway,
+    // they would show at the wrong size and in the wrong place for a moment. The names are taken away
+    // for that time, and everything is drawn again when the zoom is done.
+    map.on("zoomstart", function () {
+      zooming = true;
+      namesPane.style.opacity = "0";
+      placesPane.style.opacity = "0";
+    });
+    var zoomDone = function () {
+      if (!zooming) return;
+      zooming = false;
+      paint();
+      if (pendingFocus) {
+        var next = pendingFocus;
+        pendingFocus = null;
+        focusOn(next[0], next[1], next[2]);
+      }
+    };
+    map.on("zoomend", zoomDone);
+    map.on("moveend", function () {
+      if (zooming) zoomDone();
+      else drawLabels();
+    });
     map.on("resize", drawLabels);
-    // Names do not follow the zoom animation, so they are taken away while it runs and drawn again after it.
-    map.on("zoomstart", function () { namesPane.style.opacity = "0"; placesPane.style.opacity = "0"; });
     new ResizeObserver(function () { map.invalidateSize(); }).observe($("map"));
     map.createPane("land").style.zIndex = "100";
     namesPane = map.createPane("names");
@@ -590,7 +614,7 @@
   // Writes the names that fit. A place with more protests gets its name first, next to its dot,
   // and no name may cover another name or another dot. Names of countries, provinces and seas lie under the dots.
   function drawLabels() {
-    if (!map || !namesPane || !placesPane) return;
+    if (!map || !namesPane || !placesPane || zooming) return;
     namesPane.textContent = "";
     placesPane.textContent = "";
     namesPane.style.opacity = "1";
@@ -700,7 +724,7 @@
 
   // Sizes the dots for the protests in view, and shows only the places that have any.
   function paint() {
-    if (!map || !data) return;
+    if (!map || !data || zooming) return;
     var zoom = map.getZoom();
     var lines = [];
     dots.forEach(function (dot) {
@@ -732,6 +756,7 @@
 
   function focusOn(lat, lon, zoomIn) {
     if (!map || state.view !== "map") return;
+    if (zooming) { pendingFocus = [lat, lon, zoomIn]; return; }
     var at = L.latLng(lat, lon);
     var animate = !reducedMotion();
     if (zoomIn && map.getZoom() < 5) map.setView(at, 6, { animate: animate });
@@ -1069,7 +1094,10 @@
     $("legend").hidden = state.view !== "map";
     renderTimeline();
     if (state.view === "map") { map.invalidateSize(); paint(); }
-    if (o.fit) fitShown();
+    if (o.fit) {
+      if (state.view === "map") fitShown();
+      else fitPending = true;
+    }
     renderPanel();
     drawList();
     writeHash(Boolean(o.push));
@@ -1134,7 +1162,14 @@
   }
 
   function wire() {
-    $("tab-map").addEventListener("click", function () { state.view = "map"; refresh({ base: false }); });
+    $("tab-map").addEventListener("click", function () {
+      state.view = "map";
+      refresh({ base: false });
+      // The map catches up with what happened while the list was open: other filters, or another protest or place.
+      if (fitPending) { fitPending = false; fitShown(); }
+      var place = selectedPlace();
+      if (place) focusOn(place.lat, place.lon, Boolean(state.row));
+    });
     $("tab-list").addEventListener("click", function () { state.view = "list"; refresh({ base: false }); });
     $("search").addEventListener("input", function () {
       window.clearTimeout(searchTimer);
@@ -1210,7 +1245,8 @@
     var place = selectedPlace();
     if (protest && protest.lat !== null && protest.lon !== null) map.setView([protest.lat, protest.lon], 6, { animate: false });
     else if (place) map.setView([place.lat, place.lon], 6, { animate: false });
-    else fitShown();
+    else if (state.view === "map") fitShown();
+    else fitPending = true;
   }
 
   function load() {
