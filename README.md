@@ -15,7 +15,18 @@ Map and data: Jasper Roest, The Right Place.
   - **Announced**: a rally abroad that is known only from a public event listing that announced it.
   - **Day taken from post time**: the source gives no day, so the day is the one the report was posted on.
   - **Attempted**: the authorities banned or blocked the rally.
-- A dot is a place. Inside Iran a place is a square of 0.01 degree (about 1 km), so neighbourhoods and nearby towns stay apart. Abroad a place is a square of 0.1 degree (about 10 km), so one city is one dot.
+- A dot is one protest. Its colour and shape tell the kind:
+
+  | Kind | Colour | Shape |
+  | --- | --- | --- |
+  | Protest in Iran | red | circle |
+  | Rally abroad | gold | circle |
+  | Strike or economic protest | blue | square |
+  | Prison hunger strike | violet | triangle |
+  | Wall slogan or poster | light blue-green | diamond |
+
+- The protests of one place lie around it as a round pile, the first in the middle and later ones further out. Zoomed out, a pile is pressed together; a click on it zooms in to where every dot lies free. A click on a dot opens that protest.
+- Inside Iran a place is a square of 0.01 degree (about 1 km), so neighbourhoods and nearby towns stay apart. Abroad a place is a square of 0.1 degree (about 10 km), so one city is one place.
 
 ## Files
 

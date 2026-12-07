@@ -38,8 +38,8 @@
     <div class="filters">
       <div class="chips" role="group" aria-label="Where">
         <button type="button" class="chip" data-region="">Everywhere</button>
-        <button type="button" class="chip" data-region="in"><span class="dot red"></span>Inside Iran</button>
-        <button type="button" class="chip" data-region="out"><span class="dot gold"></span>Abroad</button>
+        <button type="button" class="chip" data-region="in">Inside Iran</button>
+        <button type="button" class="chip" data-region="out">Abroad</button>
       </div>
       <button type="button" id="more" class="btn ghost phone-only" aria-expanded="false">Filters</button>
       <div class="extra" id="extra">
@@ -62,14 +62,24 @@
             <button type="button" id="fit-iran">Iran</button>
           </div>
           <ul class="legend" id="legend">
-            <li><span class="dot red"></span>Protests inside Iran</li>
-            <li><span class="dot gold"></span>Protests abroad</li>
+            <li><span class="sym circle t-street"></span>Protest in Iran</li>
+            <li><span class="sym circle t-abroad"></span>Rally abroad</li>
+            <li><span class="sym square t-strike"></span>Strike or economic protest</li>
+            <li><span class="sym triangle t-prison"></span>Prison hunger strike</li>
+            <li><span class="sym diamond t-wall"></span>Wall slogan or poster</li>
             <li id="legend-links"><span class="line"></span>Line from Tehran to a city abroad</li>
-            <li class="muted">A bigger dot means more protests</li>
+            <li class="muted">One dot is one protest</li>
           </ul>
           <div class="float day" id="day" hidden></div>
           <div class="float empty" id="empty">Loading the protests</div>
         </div>
+        <ul class="key" aria-label="Kinds of protest on the map">
+          <li><span class="sym circle t-street"></span>Protest in Iran</li>
+          <li><span class="sym circle t-abroad"></span>Rally abroad</li>
+          <li><span class="sym square t-strike"></span>Strike</li>
+          <li><span class="sym triangle t-prison"></span>Prison hunger strike</li>
+          <li><span class="sym diamond t-wall"></span>Wall slogan</li>
+        </ul>
         <div class="timeline">
           <button type="button" id="play" class="btn outline">Play</button>
           <div class="track">

@@ -18,16 +18,20 @@
   var START = Date.UTC(2025, 11, 28);
   var DAY_MS = 86400000;
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  // The types of protest on the map. Each has its own colour and its own shape, so a type never depends on colour alone.
+  // The colours are checked to stay apart for people who see red and green alike. The same colours are in style.css.
+  var TYPES = [
+    { id: "street", one: "Protest in Iran", many: "Protests in Iran", color: "#ff3b3b", shape: "circle" },
+    { id: "abroad", one: "Rally abroad", many: "Rallies abroad", color: "#f2c14e", shape: "circle" },
+    { id: "strike", one: "Strike or economic protest", many: "Strikes and economic protests", color: "#6ab3fd", shape: "square" },
+    { id: "prison", one: "Prison hunger strike", many: "Prison hunger strikes", color: "#9461e8", shape: "triangle" },
+    { id: "wall", one: "Wall slogan or poster", many: "Wall slogans and posters", color: "#5ef9f1", shape: "diamond" }
+  ];
   // Index = the scope code in the data file.
   var GROUPS = ["in", "out", "in", "in", "in", "out", "in"];
-  var KINDS = ["street", "street", "strike", "prison", "wall", "wall", "wall"];
-  var KIND_ORDER = ["street", "strike", "prison", "wall"];
-  var KIND_LABEL = {
-    street: "Protests and rallies",
-    strike: "Strikes and economic protests",
-    prison: "Prison hunger strikes",
-    wall: "Wall slogans and posters"
-  };
+  var TYPE_OF = [0, 1, 2, 3, 4, 4, 4];
+  // The timeline stacks the types in this order, from the bottom up.
+  var STACK = [0, 2, 3, 4, 1];
   var STATE_LABEL = ["", "Day taken from post time", "Attempted: banned or blocked"];
   var STATE_NOTE = ["", "The source gives no day, so the day is the one the report was posted on", "The authorities banned or blocked this rally"];
   var JS_LABEL = ["", "Javid Shah chanted", "Javid Shah written"];
@@ -41,8 +45,6 @@
   var SOCIAL = { "x.com": 1, "twitter.com": 1, "t.me": 1, "instagram.com": 1, "facebook.com": 1, "youtube.com": 1 };
   // A first part of an address that names a kind of post, not an account.
   var POST_PATHS = { p: "post", i: "post", share: "post", reel: "video", reels: "video", tv: "video", watch: "video", shorts: "video", live: "video" };
-  var RED = "#ff3b3b";
-  var GOLD = "#f2c14e";
   // The map draws its own land, borders and names (data/basemap.json), so nothing is loaded from another website.
   var LAND = { fill: "#161d2b", border: "#2a3448", iran: "#1d2638", province: "#36415a", outline: "#9aa0ad", water: "#0b0f17" };
   var WATERS = [["Caspian Sea", 39.6, 51.2], ["Persian Gulf", 27.2, 51.3]];
@@ -55,10 +57,11 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", kind: "", country: "", prov: "", js: false, links: true, q: "", from: 0, to: null, row: 0, key: "" };
-  var base = [];
-  var visible = [];
-  var view = { counts: new Map(), stats: { protests: 0, places: 0, cities: 0, countries: 0 }, countries: [], provinces: [] };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", js: false, links: true, q: "", from: 0, to: null, row: 0, key: "" };
+  var base = [];        // the protests that pass the filters, whatever their day
+  var baseAnyType = []; // the same, but for every type: for the numbers per type
+  var visible = [];     // the protests of base inside the period shown
+  var view = { byPlace: new Map(), types: [0, 0, 0, 0, 0], stats: { protests: 0, places: 0, cities: 0, countries: 0 }, countries: [], provinces: [] };
   var expanded = { countries: false, provinces: false, place: false };
   var playTimer = 0;
   var searchTimer = 0;
@@ -220,7 +223,7 @@
         lat: lat,
         lon: lon,
         group: group,
-        kind: KINDS[r[4]],
+        type: TYPE_OF[r[4]],
         state: r[5],
         js: r[6],
         name: name,
@@ -242,7 +245,8 @@
     var accs = new Map();
     var byRow = new Map();
     var lastDay = 0;
-    protests.forEach(function (p) {
+    protests.forEach(function (p, index) {
+      p.index = index;
       byRow.set(p.row, p);
       if (p.day > lastDay) lastDay = p.day;
       if (p.placeKey === "") return;
@@ -254,8 +258,8 @@
       acc.lat += p.lat;
       acc.lon += p.lon;
       acc.n += 1;
-      // A prison and the town around it can share a dot: the dot then carries the name of the town.
-      if (p.kind === "prison") bump(acc.prisons, p.name);
+      // A prison and the town around it can share a place: the place then carries the name of the town.
+      if (p.type === 3) bump(acc.prisons, p.name);
       else bump(acc.names, p.group === "in" ? p.name : baseName(p.name));
       bump(acc.regions, regionOf(p));
       bump(acc.countries, p.country);
@@ -271,13 +275,18 @@
         name: mostUsed(acc.names) || mostUsed(acc.prisons) || "Unnamed place",
         region: mostUsed(acc.regions),
         country: mostUsed(acc.countries),
-        total: acc.n
+        total: acc.n,
+        order: 0,
+        arc: null
       };
+      // A city abroad has a line to Tehran.
+      if (place.group === "out") place.arc = arcOf(place.lat, place.lon);
       places.push(place);
       placeByKey.set(key, place);
     });
-    // Large dots are drawn first, so a small dot is never hidden under a large one.
+    // Places with many protests are drawn first, so a small pile is never hidden under a large one.
     places.sort(function (a, b) { return b.total - a.total; });
+    places.forEach(function (place, order) { place.order = order; });
     var countries = [];
     var seen = {};
     protests.forEach(function (p) {
@@ -292,7 +301,7 @@
 
   function lastShownDay() { return state.to === null ? data.lastDay : Math.min(state.to, data.lastDay); }
   function isWhole() { return state.from === 0 && lastShownDay() === data.lastDay; }
-  function hasFilters() { return Boolean(state.region || state.kind || state.country || state.prov || state.js || state.q); }
+  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.js || state.q); }
 
   function rank(counts) {
     var out = [];
@@ -304,22 +313,23 @@
   // Everything except the period. The period is applied afterwards, so the timeline can show the days around it.
   function recomputeBase() {
     var tokens = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    base = data.protests.filter(function (it) {
+    baseAnyType = data.protests.filter(function (it) {
       if (state.region && it.group !== state.region) return false;
-      if (state.kind && it.kind !== state.kind) return false;
       if (state.country && it.country !== state.country) return false;
       if (state.prov && it.province !== state.prov) return false;
       if (state.js && it.js === 0) return false;
       for (var i = 0; i < tokens.length; i++) { if (it.search.indexOf(tokens[i]) < 0) return false; }
       return true;
     });
+    base = state.type ? baseAnyType.filter(function (it) { return TYPES[it.type].id === state.type; }) : baseAnyType;
   }
 
   function recomputeVisible() {
     var from = state.from;
     var to = lastShownDay();
     visible = isWhole() ? base : base.filter(function (it) { return it.day >= from && it.day <= to; });
-    var counts = new Map();
+    // The protests of every place, in the order of their days: the map draws them as one pile per place.
+    var byPlace = new Map();
     var countries = new Map();
     var provinces = new Map();
     var places = 0;
@@ -328,13 +338,21 @@
       if (it.group === "out") countries.set(it.country, (countries.get(it.country) || 0) + 1);
       else provinces.set(it.province, (provinces.get(it.province) || 0) + 1);
       if (it.placeKey === "") return;
-      var before = counts.get(it.placeKey) || 0;
-      if (before === 0) { if (it.group === "in") places += 1; else cities += 1; }
-      counts.set(it.placeKey, before + 1);
+      var list = byPlace.get(it.placeKey);
+      if (!list) {
+        list = [];
+        byPlace.set(it.placeKey, list);
+        if (it.group === "in") places += 1; else cities += 1;
+      }
+      list.push(it);
     });
+    // The number per type does not follow the type that is picked, so the other types keep their numbers.
+    var types = TYPES.map(function () { return 0; });
+    baseAnyType.forEach(function (it) { if (it.day >= from && it.day <= to) types[it.type] += 1; });
     var byCountry = rank(countries);
     view = {
-      counts: counts,
+      byPlace: byPlace,
+      types: types,
       stats: { protests: visible.length, places: places, cities: cities, countries: byCountry.length },
       countries: byCountry,
       provinces: rank(provinces)
@@ -364,7 +382,7 @@
     }
     state.view = params.get("view") === "list" ? "list" : "map";
     state.region = params.get("region") === "in" || params.get("region") === "out" ? params.get("region") : "";
-    state.kind = KIND_ORDER.indexOf(params.get("kind")) >= 0 ? params.get("kind") : "";
+    state.type = TYPES.some(function (type) { return type.id === params.get("type"); }) ? params.get("type") : "";
     state.country = params.get("country") || "";
     state.prov = params.get("prov") || "";
     state.js = params.get("js") === "1";
@@ -376,7 +394,7 @@
     var params = new URLSearchParams();
     if (state.view === "list") params.set("view", "list");
     if (state.region) params.set("region", state.region);
-    if (state.kind) params.set("kind", state.kind);
+    if (state.type) params.set("type", state.type);
     if (state.country) params.set("country", state.country);
     if (state.prov) params.set("prov", state.prov);
     if (state.js) params.set("js", "1");
@@ -401,21 +419,53 @@
   var basemap = null;
   var namesPane = null;   // names of countries, provinces and seas, under the dots
   var placesPane = null;  // names of places, over the dots
-  var canvas = null;
-  var dotLayer = null;
+  var canvas = null;      // draws the lines to Tehran
+  var dotsLayer = null;   // draws the protests
   var linksLine = null;
-  var ring = null;
-  var dots = new Map();
+  var linksDrawn = "";    // which lines are on the map now
+  var linksOpacity = 0;
+  var namesAt = 0;        // when the names were last written, to write them less often while the timeline plays
+  var hoverRing = null;   // a ring around the dot or the pile under the pointer
+  var hoverNote = null;   // the note that goes with that ring
+  var hoverOn = "";       // what the ring is on now
   var zooming = false;      // true while the map moves to another zoom level
   var pendingFocus = null;  // where to move the map once that zoom is done
   var fitPending = false;   // the filters changed while the list was open: fit the map when it shows again
+  var shownView = "map";    // the view that the last drawing was for
+  // What the last drawing put on the map: every dot, to find the one under the pointer, and every pile, for the names.
+  var drawn = {
+    count: 0, radius: 0, left: 0, top: 0, cols: 0, rows: 0,
+    xs: new Float32Array(0), ys: new Float32Array(0), who: new Int32Array(0), next: new Int32Array(0), head: new Int32Array(0),
+    piles: [], byKey: new Map()
+  };
+
+  var GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));  // the turn from one dot to the next in a pile
+  var SPACING = 1.3;   // the room of a dot in a pile that lies free, in dot radii: neighbours then just don't touch
+  var CELL = 14;       // drawn dots are filed in squares of this many pixels, to find the one under the pointer fast
+  var turns = { cos: [], sin: [] };
 
   function reducedMotion() { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  function narrowScreen() { return window.matchMedia("(max-width: 900px)").matches; }
+  function coarsePointer() { return window.matchMedia("(pointer: coarse)").matches; }
 
-  // The area of a dot grows with the number of protests, up to a limit, so one busy place never covers a region.
-  function radiusOf(count, zoom) {
-    var scale = zoom <= 3 ? 0.8 : zoom <= 5 ? 1 : 1.25;
-    return scale * Math.min(16, 2.2 + 1.25 * Math.sqrt(count));
+  // The radius of one dot in pixels: small on the world map, large enough to click from the level of a country.
+  function dotRadius(zoom) { return Math.min(4.5, 2 + 0.36 * Math.max(0, zoom - 2)); }
+
+  // The protests of one place lie around it as a round pile: the first in the middle, later ones further out.
+  // This gives the radius of that pile in pixels. Zoomed out, a pile is pressed together, so that a busy place
+  // never covers a region. Zooming in gives it room, small piles first, until every dot lies free.
+  function pileRadius(count, zoom) {
+    if (count < 2) return 0;
+    var free = SPACING * dotRadius(zoom) * Math.sqrt(count);
+    if (zoom >= 10) return free;
+    var pressed = (zoom <= 3 ? 0.8 : zoom <= 5 ? 1 : 1.25) * Math.min(16, 2.2 + 1.25 * Math.sqrt(count));
+    var room = 5 * Math.pow(1.55, zoom - 3);
+    return Math.min(free, Math.max(pressed, room));
+  }
+
+  // True when the dots of a pile lie free enough to click each of them.
+  function liesFree(count, zoom) {
+    return count < 2 || pileRadius(count, zoom) >= 0.85 * SPACING * dotRadius(zoom) * Math.sqrt(count);
   }
 
   // A curved line from Tehran to a city abroad, bowing north.
@@ -446,15 +496,15 @@
     map.options.zoomSnap = 1;
   }
 
-  // Fits the map to the dots that are shown. Abroad the map stops at the level of a country or region,
-  // because one city is one dot there and the land is drawn with less detail far from Iran.
+  // Fits the map to the places that are shown. Abroad the map stops at the level of a country or region,
+  // because one city is one place there and the land is drawn with less detail far from Iran.
   function fitShown() {
     var points = [];
     var insideIran = false;
-    dots.forEach(function (dot) {
-      if (!dot.shown) return;
-      points.push([dot.place.lat, dot.place.lon]);
-      if (dot.place.group === "in") insideIran = true;
+    view.byPlace.forEach(function (list, key) {
+      var place = data.placeByKey.get(key);
+      points.push([place.lat, place.lon]);
+      if (place.group === "in") insideIran = true;
     });
     if (points.length === 0) return;
     if (!hasFilters()) { fitTo(WORLD, 5); return; }
@@ -462,7 +512,7 @@
   }
 
   function initMap() {
-    canvas = L.canvas({ padding: 0.4, tolerance: 4 });
+    canvas = L.canvas({ padding: 0.4 });
     map = L.map("map", {
       minZoom: 0,
       maxZoom: 12,
@@ -473,19 +523,34 @@
     map.setView([30, 20], 2);
     map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution("Land and borders: Natural Earth");
-    linksLine = L.polyline([], { renderer: canvas, interactive: false, weight: 0.8, opacity: 0.38, color: GOLD }).addTo(map);
-    dotLayer = L.layerGroup().addTo(map);
-    ring = L.circleMarker(TEHRAN, { renderer: canvas, radius: 10, weight: 2, fill: false, opacity: 0, interactive: false, color: "#ffffff" }).addTo(map);
+    map.createPane("land").style.zIndex = "100";
+    namesPane = map.createPane("names");
+    namesPane.style.zIndex = "300";
+    map.createPane("dots").style.zIndex = "410";
+    map.createPane("hover").style.zIndex = "440";
+    placesPane = map.createPane("placenames");
+    placesPane.style.zIndex = "450";
+    linksLine = L.polyline([], { renderer: canvas, interactive: false, weight: 0.8, opacity: 0.38, color: TYPES[1].color }).addTo(map);
+    linksOpacity = 0.38;
+    // The layer of the dots is added before the handlers below, so after a move it has drawn before the names are placed.
+    dotsLayer = new DotsLayer({ pane: "dots", padding: 0.4 }).addTo(map);
+    hoverRing = document.createElement("div");
+    hoverRing.className = "hover-ring";
+    hoverRing.hidden = true;
+    map.getPane("hover").appendChild(hoverRing);
+    hoverNote = L.tooltip({ direction: "top", className: "tip", opacity: 1, offset: [0, -2] });
     // While the map moves to another zoom level, the dots and the names are left alone: drawn halfway,
     // they would show at the wrong size and in the wrong place for a moment. The names are taken away
     // for that time, and everything is drawn again when the zoom is done.
     map.on("zoomstart", function () {
       zooming = true;
+      clearHover();
       namesPane.style.opacity = "0";
       placesPane.style.opacity = "0";
     });
-    var zoomDone = function () {
-      if (!zooming) return;
+    map.on("movestart", clearHover);
+    map.on("moveend", function () {
+      if (!zooming) { drawLabels(); return; }
       zooming = false;
       paint();
       if (pendingFocus) {
@@ -493,19 +558,12 @@
         pendingFocus = null;
         focusOn(next[0], next[1], next[2]);
       }
-    };
-    map.on("zoomend", zoomDone);
-    map.on("moveend", function () {
-      if (zooming) zoomDone();
-      else drawLabels();
     });
     map.on("resize", drawLabels);
+    map.on("click", onMapClick);
+    map.on("mousemove", onMapHover);
+    map.on("mouseout", clearHover);
     new ResizeObserver(function () { map.invalidateSize(); }).observe($("map"));
-    map.createPane("land").style.zIndex = "100";
-    namesPane = map.createPane("names");
-    namesPane.style.zIndex = "300";
-    placesPane = map.createPane("placenames");
-    placesPane.style.zIndex = "450";
     loadBasemap();
   }
 
@@ -611,8 +669,8 @@
     return cut > 0 ? place.name.slice(0, cut) : place.name;
   }
 
-  // Writes the names that fit. A place with more protests gets its name first, next to its dot,
-  // and no name may cover another name or another dot. Names of countries, provinces and seas lie under the dots.
+  // Writes the names that fit. A place with more protests gets its name first, next to its pile of dots,
+  // and no name may cover another name or another small pile. Names of countries, provinces and seas lie under the dots.
   function drawLabels() {
     if (!map || !namesPane || !placesPane || zooming) return;
     namesPane.textContent = "";
@@ -626,12 +684,11 @@
     var inView = function (at) { return at.x > -60 && at.y > -20 && at.x < size.x + 60 && at.y < size.y + 20; };
 
     var shown = [];
-    dots.forEach(function (dot) {
-      if (!dot.shown) return;
-      var at = map.latLngToContainerPoint(dot.marker.getLatLng());
-      if (inView(at)) shown.push({ dot: dot, at: at, box: { x: at.x - dot.radius, y: at.y - dot.radius, w: 2 * dot.radius, h: 2 * dot.radius } });
+    drawn.piles.forEach(function (pile) {
+      var at = L.point(pile.x - origin.x, pile.y - origin.y);
+      if (inView(at)) shown.push({ place: pile.place, at: at, reach: pile.extent, box: { x: at.x - pile.extent, y: at.y - pile.extent, w: 2 * pile.extent, h: 2 * pile.extent } });
     });
-    shown.sort(function (a, b) { return b.dot.place.total - a.dot.place.total; });
+    shown.sort(function (a, b) { return b.place.total - a.place.total; });
 
     // No name goes under the buttons, the legend or the day shown on the map.
     var taken = [];
@@ -644,28 +701,32 @@
     var written = 0;
     if (zoom >= 4) {
       var towns = {};
-      shown.forEach(function (item) { var town = townOf(item.dot.place); towns[town] = (towns[town] || 0) + 1; });
+      shown.forEach(function (item) { var town = townOf(item.place); towns[town] = (towns[town] || 0) + 1; });
       var used = {};
       var most = zoom < 5 ? 40 : 70;
       for (var i = 0; i < shown.length && written < most; i++) {
         var item = shown[i];
-        var text = placeLabel(item.dot.place, zoom, towns);
+        var text = placeLabel(item.place, zoom, towns);
         if (text === "" || used[text]) continue;
         var width = textWidth(text, "place");
-        var gap = item.dot.radius + 3;
+        var gap = item.reach + 3;
         var spots = [
           { x: item.at.x + gap, y: item.at.y - LABEL_HEIGHT / 2 },
           { x: item.at.x - gap - width, y: item.at.y - LABEL_HEIGHT / 2 },
           { x: item.at.x - width / 2, y: item.at.y - gap - LABEL_HEIGHT },
           { x: item.at.x - width / 2, y: item.at.y + gap }
         ];
-        // The few largest places in view may write their name over much smaller dots; every other name keeps clear of all dots.
-        var least = i < 6 ? item.dot.radius * 0.8 : 0;
+        // The few largest places in view may write their name over much smaller piles; every other name keeps clear of them.
+        var least = i < 6 ? item.reach * 0.8 : 0;
         for (var k = 0; k < spots.length; k++) {
           var box = { x: spots[k].x, y: spots[k].y, w: width, h: LABEL_HEIGHT };
           if (box.x < 2 || box.y < 2 || box.x + box.w > size.x - 2 || box.y + box.h > size.y - 2) continue;
-          var free = !taken.some(function (other) { return overlaps(box, other); }) &&
-            !shown.some(function (other) { return other !== item && other.dot.radius >= least && overlaps(box, other.box); });
+          var free = !taken.some(function (other) { return overlaps(box, other); }) && !shown.some(function (other) {
+            if (other === item || other.reach < least) return false;
+            // A name may lie on a very large pile only when its own place lies on that pile too.
+            if (other.reach > 40 && Math.hypot(item.at.x - other.at.x, item.at.y - other.at.y) < other.reach) return false;
+            return overlaps(box, other.box);
+          });
           if (!free) continue;
           taken.push(box);
           used[text] = true;
@@ -691,67 +752,274 @@
       if (taken.some(function (other) { return overlaps(box, other); })) return;
       // A name with dots all over it can't be read, so it is left out.
       var covered = 0;
-      for (var j = 0; j < shown.length && covered < 2; j++) { if (overlaps(box, shown[j].box)) covered += 1; }
+      for (var j = 0; j < shown.length && covered < 2; j++) { if (overlaps(box, shown[j].box)) covered += shown[j].reach > 40 ? 2 : 1; }
       if (covered >= 2) return;
       taken.push(box);
       putLabel(namesPane, item.kind, item.text, box, origin);
     });
   }
 
-  function buildDots() {
-    dotLayer.clearLayers();
-    dots = new Map();
+  // ---------- the dots ----------
+
+  // The layer that draws the protests. Leaflet moves and scales its canvas with the map, as it does for its own layers.
+  var DotsLayer = L.Renderer.extend({
+    _initContainer: function () {
+      this._container = document.createElement("canvas");
+      this._ctx = this._container.getContext("2d");
+    },
+    _destroyContainer: function () {
+      L.DomUtil.remove(this._container);
+      delete this._ctx;
+      delete this._container;
+    },
+    // Leaflet calls this when the map has moved or has a new zoom level: the canvas takes its new place and is drawn again.
+    _update: function () {
+      if (this._map._animatingZoom && this._bounds) return;
+      L.Renderer.prototype._update.call(this);
+      var size = this._bounds.getSize();
+      this._ratio = L.Browser.retina ? 2 : 1;
+      L.DomUtil.setPosition(this._container, this._bounds.min);
+      this._container.width = this._ratio * size.x;
+      this._container.height = this._ratio * size.y;
+      this._container.style.width = size.x + "px";
+      this._container.style.height = size.y + "px";
+      this.fire("update");
+      drawDots();
+    }
+  });
+
+  function drawShape(ctx, shape, x, y, r, outline) {
+    ctx.beginPath();
+    if (shape === "square") {
+      var half = r * 0.89;
+      ctx.rect(x - half, y - half, 2 * half, 2 * half);
+    } else if (shape === "triangle") {
+      ctx.moveTo(x, y - r * 1.4);
+      ctx.lineTo(x + r * 1.21, y + r * 0.7);
+      ctx.lineTo(x - r * 1.21, y + r * 0.7);
+      ctx.closePath();
+    } else if (shape === "diamond") {
+      var reach = r * 1.25;
+      ctx.moveTo(x, y - reach);
+      ctx.lineTo(x + reach, y);
+      ctx.lineTo(x, y + reach);
+      ctx.lineTo(x - reach, y);
+      ctx.closePath();
+    } else {
+      ctx.arc(x, y, r, 0, 6.2832);
+    }
+    ctx.fill();
+    if (outline) ctx.stroke();
+  }
+
+  // Draws every protest in view as its own dot, and remembers where each dot is.
+  function drawDots() {
+    if (!dotsLayer || !dotsLayer._ctx || !dotsLayer._bounds) return;
+    var ctx = dotsLayer._ctx;
+    var bounds = dotsLayer._bounds;
+    var size = bounds.getSize();
+    var ratio = dotsLayer._ratio || 1;
+    ctx.setTransform(ratio, 0, 0, ratio, -bounds.min.x * ratio, -bounds.min.y * ratio);
+    ctx.clearRect(bounds.min.x, bounds.min.y, size.x, size.y);
+    drawn.count = 0;
+    drawn.piles = [];
+    drawn.byKey = new Map();
+    if (!data || state.view !== "map") return;
+
+    var zoom = map.getZoom();
+    var radius = dotRadius(zoom);
+    var shaped = radius >= 2.6;    // smaller than this, every dot is round: a shape of a few pixels can't be told apart
+    var outline = radius >= 2.4;
+    if (drawn.xs.length < visible.length) {
+      drawn.xs = new Float32Array(visible.length);
+      drawn.ys = new Float32Array(visible.length);
+      drawn.who = new Int32Array(visible.length);
+      drawn.next = new Int32Array(visible.length);
+    }
+    drawn.radius = radius;
+    drawn.left = bounds.min.x;
+    drawn.top = bounds.min.y;
+    drawn.cols = Math.ceil(size.x / CELL) + 1;
+    drawn.rows = Math.ceil(size.y / CELL) + 1;
+    if (drawn.head.length < drawn.cols * drawn.rows) drawn.head = new Int32Array(drawn.cols * drawn.rows);
+    drawn.head.fill(-1);
+
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = "rgba(11, 15, 23, 0.85)";
+    var chosen = selectedProtest();
+    var chosenAt = null;
+    var color = "";
     data.places.forEach(function (place) {
-      var marker = L.circleMarker([place.lat, place.lon], {
-        renderer: canvas,
-        radius: 3,
-        weight: 0.8,
-        color: "#0b0f17",
-        fillColor: place.group === "in" ? RED : GOLD,
-        fillOpacity: 0.85,
-        bubblingMouseEvents: false
-      });
-      marker.bindTooltip(function () {
-        var label = document.createElement("span");
-        var where = place.region !== "" && place.region !== place.name ? ", " + place.region : "";
-        label.textContent = place.name + where + ": " + plural(view.counts.get(place.key) || 0, "protest", "protests");
-        return label;
-      }, { direction: "top", offset: [0, -4], className: "tip" });
-      marker.on("click", function () { openPlace(place.key); });
-      dots.set(place.key, { place: place, marker: marker, arc: place.group === "out" ? arcOf(place.lat, place.lon) : [], shown: false, radius: 3 });
+      var list = view.byPlace.get(place.key);
+      if (!list) return;
+      var count = list.length;
+      var centre = map.latLngToLayerPoint([place.lat, place.lon]);
+      var reach = pileRadius(count, zoom);
+      var extent = reach + radius;
+      if (centre.x + extent < bounds.min.x || centre.x - extent > bounds.max.x || centre.y + extent < bounds.min.y || centre.y - extent > bounds.max.y) return;
+      var pile = { place: place, x: centre.x, y: centre.y, count: count, extent: extent, free: liesFree(count, zoom) };
+      drawn.piles.push(pile);
+      drawn.byKey.set(place.key, pile);
+      while (turns.cos.length < count) {
+        turns.cos.push(Math.cos(turns.cos.length * GOLDEN_ANGLE));
+        turns.sin.push(Math.sin(turns.sin.length * GOLDEN_ANGLE));
+      }
+      for (var i = 0; i < count; i++) {
+        var item = list[i];
+        var distance = count > 1 ? reach * Math.sqrt((i + 0.5) / count) : 0;
+        var x = centre.x + distance * turns.cos[i];
+        var y = centre.y + distance * turns.sin[i];
+        var type = TYPES[item.type];
+        if (type.color !== color) { color = type.color; ctx.fillStyle = color; }
+        drawShape(ctx, shaped ? type.shape : "circle", x, y, radius, outline);
+        if (item === chosen) chosenAt = [x, y, type];
+        var col = Math.floor((x - drawn.left) / CELL);
+        var row = Math.floor((y - drawn.top) / CELL);
+        if (col < 0 || row < 0 || col >= drawn.cols || row >= drawn.rows) continue;
+        var k = drawn.count;
+        drawn.count += 1;
+        drawn.xs[k] = x;
+        drawn.ys[k] = y;
+        drawn.who[k] = item.index;
+        drawn.next[k] = drawn.head[row * drawn.cols + col];
+        drawn.head[row * drawn.cols + col] = k;
+      }
+    });
+
+    // The protest that is open gets a white ring and lies on top. An open place gets a ring around its pile.
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    if (chosenAt) {
+      ctx.fillStyle = chosenAt[2].color;
+      drawShape(ctx, shaped ? chosenAt[2].shape : "circle", chosenAt[0], chosenAt[1], radius, false);
+      ctx.beginPath();
+      ctx.arc(chosenAt[0], chosenAt[1], radius + 3.5, 0, 6.2832);
+      ctx.stroke();
+    } else if (state.key && !state.row) {
+      var open = drawn.byKey.get(state.key);
+      if (open) {
+        ctx.beginPath();
+        ctx.arc(open.x, open.y, open.extent + 3, 0, 6.2832);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // The dot nearest to a point of the map, if one lies within reach: its number in the last drawing, or -1.
+  function dotAt(point, slack) {
+    if (drawn.count === 0) return -1;
+    var reach = drawn.radius + slack;
+    var best = -1;
+    var bestDistance = reach * reach;
+    var col0 = Math.max(0, Math.floor((point.x - reach - drawn.left) / CELL));
+    var col1 = Math.min(drawn.cols - 1, Math.floor((point.x + reach - drawn.left) / CELL));
+    var row0 = Math.max(0, Math.floor((point.y - reach - drawn.top) / CELL));
+    var row1 = Math.min(drawn.rows - 1, Math.floor((point.y + reach - drawn.top) / CELL));
+    for (var row = row0; row <= row1; row++) {
+      for (var col = col0; col <= col1; col++) {
+        for (var k = drawn.head[row * drawn.cols + col]; k >= 0; k = drawn.next[k]) {
+          var dx = drawn.xs[k] - point.x;
+          var dy = drawn.ys[k] - point.y;
+          var distance = dx * dx + dy * dy;
+          // Of two dots at the same distance, the one drawn later lies on top.
+          if (distance < bestDistance || (distance === bestDistance && k > best)) { bestDistance = distance; best = k; }
+        }
+      }
+    }
+    return best;
+  }
+
+  function clearHover() {
+    if (hoverOn === "") return;
+    hoverOn = "";
+    hoverRing.hidden = true;
+    if (map.hasLayer(hoverNote)) map.removeLayer(hoverNote);
+    map.getContainer().style.cursor = "";
+  }
+
+  function showHover(id, x, y, reach, text) {
+    if (hoverOn === id) return;
+    hoverOn = id;
+    hoverRing.style.width = 2 * reach + "px";
+    hoverRing.style.height = 2 * reach + "px";
+    L.DomUtil.setPosition(hoverRing, L.point(Math.round(x - reach), Math.round(y - reach)));
+    hoverRing.hidden = false;
+    var label = document.createElement("span");
+    label.textContent = text;
+    hoverNote.setLatLng(map.layerPointToLatLng([x, y - reach])).setContent(label);
+    if (!map.hasLayer(hoverNote)) hoverNote.addTo(map);
+    map.getContainer().style.cursor = "pointer";
+  }
+
+  // Under the pointer: a dot that lies free says which protest it is; a pressed pile says how many it holds.
+  function onMapHover(event) {
+    if (zooming || !data) return;
+    var k = dotAt(event.layerPoint, 3);
+    if (k < 0) { clearHover(); return; }
+    var protest = data.protests[drawn.who[k]];
+    var pile = drawn.byKey.get(protest.placeKey);
+    if (!pile) { clearHover(); return; }
+    if (pile.free) showHover("p" + protest.row, drawn.xs[k], drawn.ys[k], drawn.radius + 3, formatDate(protest.date) + " · " + (protest.name || "Untitled"));
+    else showHover("k" + pile.place.key, pile.x, pile.y, pile.extent + 2, pile.place.name + ": " + plural(pile.count, "protest", "protests") + ". Click to zoom in");
+  }
+
+  // A click on a dot that lies free opens that protest. A click on a pressed pile zooms in to where its dots lie free;
+  // on a wide screen the list of that place opens beside the map as well.
+  function onMapClick(event) {
+    if (zooming || !data) return;
+    var k = dotAt(event.layerPoint, coarsePointer() ? 9 : 3);
+    if (k < 0) return;
+    var protest = data.protests[drawn.who[k]];
+    var pile = drawn.byKey.get(protest.placeKey);
+    if (!pile) return;
+    clearHover();
+    if (pile.free) { openProtest(protest.row, true, true); return; }
+    var zoom = Math.floor(map.getZoom()) + 1;
+    while (zoom < map.getMaxZoom() && !liesFree(pile.count, zoom)) zoom += 1;
+    if (!narrowScreen()) {
+      state.row = 0;
+      state.key = pile.place.key;
+      expanded.place = false;
+      refresh({ base: false, push: true });
+    }
+    map.setView([pile.place.lat, pile.place.lon], zoom, { animate: !reducedMotion() });
+  }
+
+  function anyDotInView() {
+    var size = map.getSize();
+    var origin = map.containerPointToLayerPoint([0, 0]);
+    return drawn.piles.some(function (pile) {
+      var x = pile.x - origin.x;
+      var y = pile.y - origin.y;
+      return x >= 0 && y >= 0 && x <= size.x && y <= size.y;
     });
   }
 
-  // Sizes the dots for the protests in view, and shows only the places that have any.
+  // Draws the protests in view, the lines to Tehran and the names.
   function paint() {
     if (!map || !data || zooming) return;
     var zoom = map.getZoom();
     var lines = [];
-    dots.forEach(function (dot) {
-      var count = view.counts.get(dot.place.key) || 0;
-      if (count <= 0) {
-        if (dot.shown) { dotLayer.removeLayer(dot.marker); dot.shown = false; }
-        return;
-      }
-      var radius = radiusOf(count, zoom);
-      if (radius !== dot.radius) { dot.marker.setRadius(radius); dot.radius = radius; }
-      if (!dot.shown) { dotLayer.addLayer(dot.marker); dot.shown = true; }
-      if (state.links && dot.place.group === "out") lines.push(dot.arc);
-    });
-    linksLine.setLatLngs(lines);
-    // Close to Tehran every line meets, so the lines fade as the map zooms in.
-    linksLine.setStyle({ opacity: zoom <= 3 ? 0.38 : zoom <= 5 ? 0.24 : zoom <= 7 ? 0.12 : 0.06 });
-    var place = selectedPlace();
-    var chosen = place ? dots.get(place.key) : undefined;
-    if (chosen) {
-      ring.setLatLng(chosen.marker.getLatLng());
-      ring.setRadius((chosen.shown ? chosen.radius : 3) + 5);
-      ring.setStyle({ opacity: 1 });
-      ring.bringToFront();
-    } else {
-      ring.setStyle({ opacity: 0 });
+    var sum = 0;
+    if (state.links) {
+      view.byPlace.forEach(function (list, key) {
+        var place = data.placeByKey.get(key);
+        if (!place.arc) return;
+        lines.push(place.arc);
+        sum += place.order + 1;
+      });
     }
-    drawLabels();
+    // The lines are only set again when another set of cities is shown: while the timeline plays, most steps add none.
+    var signature = lines.length + ":" + sum;
+    if (signature !== linksDrawn) { linksDrawn = signature; linksLine.setLatLngs(lines); }
+    // Close to Tehran every line meets, so the lines fade as the map zooms in.
+    var opacity = zoom <= 3 ? 0.38 : zoom <= 5 ? 0.24 : zoom <= 7 ? 0.12 : 0.06;
+    if (opacity !== linksOpacity) { linksOpacity = opacity; linksLine.setStyle({ opacity: opacity }); }
+    clearHover();
+    drawDots();
+    // Placing the names is the slowest part. While the timeline plays they are placed a few times a second, not at every step.
+    var now = Date.now();
+    if (!playTimer || now - namesAt > 320) { namesAt = now; drawLabels(); }
   }
 
   function focusOn(lat, lon, zoomIn) {
@@ -782,7 +1050,7 @@
       chip.classList.toggle("on", on);
       chip.setAttribute("aria-pressed", String(on));
     });
-    $("kind").value = state.kind;
+    $("kind").value = state.type;
     $("country").value = state.country;
     $("js").checked = state.js;
     $("links").checked = state.links;
@@ -795,6 +1063,7 @@
 
   var histBars = [];
   var histBase = null;
+  var histShown = null;   // the first and last day whose bars are at full strength now
 
   function svg(tag, attrs) {
     var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -802,40 +1071,51 @@
     return node;
   }
 
-  // One bar per day: red for inside Iran, gold on top for abroad.
-  // Heights follow the square root of the count, because the largest days are more than ten times an ordinary day.
+  // One bar per day, stacked by type. Heights follow the square root of the count,
+  // because the largest days are more than ten times an ordinary day.
   function buildHist() {
     var n = data.lastDay + 1;
     var height = 36;
-    var inside = new Array(n).fill(0);
-    var abroad = new Array(n).fill(0);
-    base.forEach(function (it) { if (it.group === "in") inside[it.day] += 1; else abroad[it.day] += 1; });
+    var perType = TYPES.map(function () { return new Array(n).fill(0); });
+    var totals = new Array(n).fill(0);
+    base.forEach(function (it) { perType[it.type][it.day] += 1; totals[it.day] += 1; });
     var max = 1;
-    for (var day = 0; day < n; day++) max = Math.max(max, inside[day] + abroad[day]);
+    for (var day = 0; day < n; day++) max = Math.max(max, totals[day]);
     var root = $("hist");
     root.setAttribute("viewBox", "0 0 " + n + " " + height);
     while (root.firstChild) root.removeChild(root.firstChild);
     histBars = [];
     for (var d = 0; d < n; d++) {
-      var total = inside[d] + abroad[d];
-      if (total === 0) { histBars.push(null); continue; }
-      var h = Math.max(1.5, height * Math.sqrt(total / max));
-      var hIn = (h * inside[d]) / total;
-      var hOut = h - hIn;
+      if (totals[d] === 0) { histBars.push(null); continue; }
+      var full = Math.max(1.5, height * Math.sqrt(totals[d] / max));
       var group = svg("g", {});
-      if (hIn > 0) group.appendChild(svg("rect", { x: d + 0.1, y: height - hIn, width: 0.8, height: hIn, fill: RED }));
-      if (hOut > 0) group.appendChild(svg("rect", { x: d + 0.1, y: height - hIn - hOut, width: 0.8, height: hOut, fill: GOLD }));
+      var top = height;
+      for (var s = 0; s < STACK.length; s++) {
+        var part = (full * perType[STACK[s]][d]) / totals[d];
+        if (part <= 0) continue;
+        top -= part;
+        group.appendChild(svg("rect", { x: d + 0.1, y: top, width: 0.8, height: part, fill: TYPES[STACK[s]].color }));
+      }
       root.appendChild(group);
       histBars.push(group);
     }
     histBase = base;
+    histShown = null;
   }
 
   function renderTimeline() {
     if (histBase !== base) buildHist();
     var from = state.from;
     var to = lastShownDay();
-    histBars.forEach(function (bar, day) { if (bar) bar.setAttribute("opacity", day < from || day > to ? "0.25" : "1"); });
+    // Days outside the period are dimmed. Only the bars that change are touched: while the timeline plays that is a few per step.
+    var before = histShown;
+    histBars.forEach(function (bar, day) {
+      if (!bar) return;
+      var inside = day >= from && day <= to;
+      if (before && inside === (day >= before[0] && day <= before[1])) return;
+      bar.setAttribute("opacity", inside ? "1" : "0.25");
+    });
+    histShown = [from, to];
     $("from").max = String(data.lastDay);
     $("to").max = String(data.lastDay);
     $("from").value = String(from);
@@ -879,7 +1159,7 @@
     if (box.hidden) return;
     if (!listInner) { listInner = el("ol"); box.appendChild(listInner); }
     // A new set of filters or a new period starts the list from its top again; opening a protest does not.
-    var signature = [state.region, state.kind, state.country, state.prov, state.js, state.q, state.from, state.to].join("|");
+    var signature = [state.region, state.type, state.country, state.prov, state.js, state.q, state.from, state.to].join("|");
     if (listItems !== signature) { listItems = signature; box.scrollTop = 0; }
     listInner.style.height = visible.length * ROW + "px";
     var first = Math.max(0, Math.floor(box.scrollTop / ROW) - 8);
@@ -894,8 +1174,8 @@
     var button = el("button", { type: "button", class: "rowbtn" + (it.row === state.row ? " on" : ""), onclick: function () { openProtest(it.row, true); } },
       el("span", { class: "when", text: formatDate(it.date) }),
       el("span", { class: "body" },
-        el("span", { class: "place" }, el("span", { class: "dot " + (it.group === "in" ? "red" : "gold") }), el("span", { text: where })),
-        el("span", { class: "what", text: it.what || KIND_LABEL[it.kind] })));
+        el("span", { class: "place" }, symbol(it.type), el("span", { text: where })),
+        el("span", { class: "what", text: it.what || TYPES[it.type].one })));
     var item = el("li", null, button);
     item.style.top = index * ROW + "px";
     return item;
@@ -903,8 +1183,24 @@
 
   // ---------- side panel ----------
 
-  function tile(value, label, tone) {
-    return el("div", { class: "tile" + (tone ? " " + tone : "") }, el("strong", { text: fmt(value) }), el("span", null, tone ? el("span", { class: "dot " + tone }) : null, label));
+  // The mark of a type: its colour and its shape.
+  function symbol(type) {
+    return el("span", { class: "sym " + TYPES[type].shape + " t-" + TYPES[type].id, "aria-hidden": "true" });
+  }
+
+  function tile(value, label) {
+    return el("div", { class: "tile" }, el("strong", { text: fmt(value) }), el("span", { text: label }));
+  }
+
+  // The types with their marks and their numbers: the key to the map. A click shows one type only, a second click all again.
+  function typeList() {
+    return el("section", null,
+      el("h3", { text: "Kinds of protest" }),
+      el("ul", { class: "rank" }, TYPES.map(function (type, index) {
+        var on = state.type === type.id;
+        return el("li", null, el("button", { type: "button", class: on ? "on" : null, "aria-pressed": String(on), "data-key": "type-" + type.id, onclick: function () { setFilter({ type: on ? "" : type.id }, "if none"); } },
+          el("span", { class: "with-sym" }, symbol(index), type.many), el("span", { class: "count", text: fmt(view.types[index]) })));
+      })));
   }
 
   function rankList(title, items, onPick, slot) {
@@ -926,14 +1222,15 @@
     return el("div", { class: "scroll" },
       el("div", { class: "head" },
         el("h2", { text: "One voice, everywhere" }),
-        el("p", { class: "muted", text: "Since 28 December 2025, Iranians have protested against the regime inside Iran and in cities around the world. Each dot is a place where they did." })),
+        el("p", { class: "muted", text: "Since 28 December 2025, Iranians have protested against the regime inside Iran and in cities around the world. Each dot is one protest: click it to read what happened and where that is known from." })),
       el("div", { class: "tiles" },
         tile(s.protests, s.protests === 1 ? "protest" : "protests"),
-        s.places > 0 || s.protests === 0 ? tile(s.places, s.places === 1 ? "place inside Iran" : "places inside Iran", "red") : null,
-        s.cities > 0 || s.protests === 0 ? tile(s.cities, s.cities === 1 ? "city abroad" : "cities abroad", "gold") : null,
+        s.places > 0 || s.protests === 0 ? tile(s.places, s.places === 1 ? "place inside Iran" : "places inside Iran") : null,
+        s.cities > 0 || s.protests === 0 ? tile(s.cities, s.cities === 1 ? "city abroad" : "cities abroad") : null,
         s.countries > 0 || s.protests === 0 ? tile(s.countries, s.countries === 1 ? "country abroad" : "countries abroad") : null),
       narrowed ? el("p", { class: "small muted", text: "These numbers follow the filters and the period shown. All protests: " + fmt(data.protests.length) }) : null,
       el("div", null, el("button", { type: "button", class: "btn primary", "data-key": "next", disabled: visible.length === 0, onclick: function () { if (visible[0]) openProtest(visible[0].row, true); } }, "Go through the protests")),
+      typeList(),
       rankList("Countries abroad", view.countries, pickCountry, "countries"),
       rankList("Provinces of Iran", view.provinces, pickProvince, "provinces"),
       el("div", { class: "credit" },
@@ -986,7 +1283,7 @@
         hidden > 0 ? el("p", { class: "small muted", text: plural(hidden, "more protest here falls", "more protests here fall") + " outside the filters or the period shown" }) : null,
         el("ol", null, shown.map(function (it) {
           return el("li", null, el("button", { type: "button", class: "dayrow", onclick: function () { openProtest(it.row, true); } },
-            el("span", { class: "top-line" }, el("span", { class: "num", text: formatDate(it.date) }), it.name !== place.name ? el("span", { class: "small muted", text: it.name }) : null),
+            el("span", { class: "top-line" }, el("span", { class: "with-sym" }, symbol(it.type), el("span", { class: "num", text: formatDate(it.date) })), it.name !== place.name ? el("span", { class: "small muted", text: it.name }) : null),
             it.what !== "" ? el("span", { class: "clamp", text: it.what }) : null));
         })),
         items.length > 100 && !expanded.place ? el("button", { type: "button", class: "btn outline", onclick: function () { expanded.place = true; renderPanel(); } }, "Show all " + fmt(items.length)) : null,
@@ -1015,7 +1312,7 @@
           el("h2", { dir: "auto", text: protest.name || "Untitled" }),
           where.length ? el("p", { class: "muted", text: where.join(", ") }) : null,
           el("div", { class: "tags" },
-            el("span", { class: "tag", text: KIND_LABEL[protest.kind] }),
+            el("span", { class: "tag with-sym" }, symbol(protest.type), TYPES[protest.type].one),
             protest.state ? el("span", { class: "tag warn", title: STATE_NOTE[protest.state], text: STATE_LABEL[protest.state] }) : null,
             protest.announced ? el("span", { class: "tag warn", title: "Known only from a public event listing that announced this rally", text: "Announced" }) : null,
             protest.js ? el("span", { class: "tag gold", text: JS_LABEL[protest.js] }) : null)),
@@ -1041,7 +1338,7 @@
           }))) : null,
         el("div", { class: "actions" },
           place ? el("button", { type: "button", class: "btn outline", onclick: function () { openPlace(place.key); } },
-            // A dot inside Iran can hold a few spots of one town; then it is not named after one of them here.
+            // A place inside Iran can hold a few spots of one town; then it is not named after one of them here.
             place.group === "out" || protest.name === place.name || baseName(protest.name) === place.name ? "All protests in " + place.name : "All protests at this place") : null,
           copyButton(),
           formButton("Add a source or a correction", { kind: FORM_SOURCE, place: protest.name, country: protest.country, date: protest.date, row: protest.row })))
@@ -1049,6 +1346,7 @@
   }
 
   var panelFor = "";
+  var panelAt = 0;   // when the panel was last built, to build it less often while the timeline plays
 
   function renderPanel() {
     var panel = $("panel");
@@ -1093,17 +1391,31 @@
     $("mapctl").hidden = state.view !== "map";
     $("legend").hidden = state.view !== "map";
     renderTimeline();
-    if (state.view === "map") { map.invalidateSize(); paint(); }
-    if (o.fit) {
+    if (state.view === "map") {
+      // The map measures itself again when it comes back from behind the list; a change of size it notices by itself.
+      if (shownView !== "map") map.invalidateSize();
+      paint();
+    }
+    shownView = state.view;
+    // With "if none", the map only moves when no protest that passes the filters lies in view.
+    if (o.fit === "if none" ? state.view !== "map" || !anyDotInView() : o.fit) {
       if (state.view === "map") fitShown();
       else fitPending = true;
     }
-    renderPanel();
+    // While the timeline plays, the numbers in the panel follow a few times a second, not at every step.
+    var now = Date.now();
+    if (!playTimer || now - panelAt > 240) { panelAt = now; renderPanel(); }
     drawList();
     writeHash(Boolean(o.push));
   }
 
-  function stopPlay() { if (playTimer) { window.clearInterval(playTimer); playTimer = 0; } }
+  function stopPlay() {
+    if (!playTimer) return;
+    window.clearInterval(playTimer);
+    playTimer = 0;
+    namesAt = 0;
+    panelAt = 0;
+  }
 
   function openPlace(key) {
     state.row = 0;
@@ -1114,12 +1426,13 @@
     if (place) focusOn(place.lat, place.lon, false);
   }
 
-  function openProtest(row, push) {
+  // Opens a protest. The map moves to it, unless the protest was picked on the map itself.
+  function openProtest(row, push, onMap) {
     state.row = row;
     state.key = "";
     refresh({ base: false, push: push });
     var protest = selectedProtest();
-    if (protest && protest.lat !== null && protest.lon !== null) focusOn(protest.lat, protest.lon, true);
+    if (!onMap && protest && protest.lat !== null && protest.lon !== null) focusOn(protest.lat, protest.lon, true);
   }
 
   function closePanel() {
@@ -1138,7 +1451,7 @@
 
   function clearFilters() {
     $("search").value = "";
-    setFilter({ region: "", kind: "", country: "", prov: "", js: false, q: "" }, true);
+    setFilter({ region: "", type: "", country: "", prov: "", js: false, q: "" }, true);
   }
 
   function setRange(from, to) {
@@ -1150,11 +1463,16 @@
   function showWhole() { stopPlay(); setRange(0, data.lastDay); }
 
   // Playing moves the end of the period forward, so the protests add up day by day.
+  // The day follows the clock: a slow device takes larger steps, and the whole period takes the same time everywhere.
   function togglePlay() {
-    if (playTimer) { stopPlay(); renderTimeline(); return; }
+    if (playTimer) { stopPlay(); refresh({ base: false }); return; }
     if (lastShownDay() >= data.lastDay) { state.to = state.from; }
+    var firstDay = lastShownDay();
+    var startedAt = Date.now();
     playTimer = window.setInterval(function () {
-      var next = Math.min(data.lastDay, lastShownDay() + PLAY_STEP);
+      var steps = Math.max(1, Math.round((Date.now() - startedAt) / PLAY_MS));
+      var next = Math.min(data.lastDay, firstDay + steps * PLAY_STEP);
+      if (next === lastShownDay()) return;
       if (next >= data.lastDay) stopPlay();
       setRange(state.from, next);
     }, PLAY_MS);
@@ -1173,7 +1491,7 @@
     $("tab-list").addEventListener("click", function () { state.view = "list"; refresh({ base: false }); });
     $("search").addEventListener("input", function () {
       window.clearTimeout(searchTimer);
-      searchTimer = window.setTimeout(function () { setFilter({ q: $("search").value.trim() }, false); }, 200);
+      searchTimer = window.setTimeout(function () { setFilter({ q: $("search").value.trim() }, "if none"); }, 200);
     });
     document.querySelectorAll(".chips .chip").forEach(function (chip) {
       chip.addEventListener("click", function () {
@@ -1185,12 +1503,12 @@
       var open = $("extra").classList.toggle("open");
       $("more").setAttribute("aria-expanded", String(open));
     });
-    $("kind").addEventListener("change", function () { setFilter({ kind: $("kind").value }, false); });
+    $("kind").addEventListener("change", function () { setFilter({ type: $("kind").value }, "if none"); });
     $("country").addEventListener("change", function () {
       var name = $("country").value;
       setFilter(name ? { country: name, region: "out", prov: "" } : { country: "" }, true);
     });
-    $("js").addEventListener("change", function () { setFilter({ js: $("js").checked }, false); });
+    $("js").addEventListener("change", function () { setFilter({ js: $("js").checked }, "if none"); });
     $("links").addEventListener("change", function () { state.links = $("links").checked; refresh({ base: false }); });
     $("prov-chip").addEventListener("click", function () { setFilter({ prov: "" }, true); });
     $("clear").addEventListener("click", clearFilters);
@@ -1226,7 +1544,7 @@
   function fillSelects() {
     var kind = $("kind");
     kind.appendChild(el("option", { value: "", text: "All kinds of protest" }));
-    KIND_ORDER.forEach(function (k) { kind.appendChild(el("option", { value: k, text: KIND_LABEL[k] })); });
+    TYPES.forEach(function (type) { kind.appendChild(el("option", { value: type.id, text: type.many })); });
     var country = $("country");
     country.appendChild(el("option", { value: "", text: "All countries" }));
     data.countries.forEach(function (name) { country.appendChild(el("option", { value: name, text: name })); });
@@ -1238,7 +1556,6 @@
     sortCountryNames();
     readHash();
     fillSelects();
-    buildDots();
     wire();
     if (FORM_URL) { $("add").href = formLink({ kind: FORM_NEW }); $("add").hidden = false; }
     refresh({});

@@ -86,9 +86,19 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .chip:hover { background: var(--hover); color: var(--text); }
 .chip.on { background: var(--selected); border-color: #44557f; color: var(--text); }
-.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
-.dot.red { background: var(--red); }
-.dot.gold { background: var(--gold); }
+/* The mark of a type of protest: a colour and a shape. The same colours are in app.js. */
+.sym { display: inline-block; flex: none; width: 10px; height: 10px; background: var(--type, #fff); }
+.sym.circle { border-radius: 50%; }
+.sym.square { width: 9px; height: 9px; border-radius: 1px; }
+.sym.triangle { width: 12px; height: 10px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.sym.diamond { width: 11px; height: 11px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.t-street { --type: #ff3b3b; }
+.t-abroad { --type: #f2c14e; }
+.t-strike { --type: #6ab3fd; }
+.t-prison { --type: #9461e8; }
+.t-wall { --type: #5ef9f1; }
+.with-sym { display: inline-flex; align-items: center; gap: 7px; }
+.rank button.on { background: var(--selected); color: var(--text); }
 .extra { display: contents; }
 select {
   height: 32px; max-width: 240px; padding: 0 8px;
@@ -97,6 +107,9 @@ select {
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .check input { width: 16px; height: 16px; accent-color: var(--gold); }
 .phone-only { display: none; }
+/* The key to the types under the map, on screens where the legend on the map is left out */
+.key { display: none; list-style: none; margin: 0; padding: 8px 14px 0; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.key li { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Stage */
 .main { display: flex; flex: 1; min-height: 0; }
@@ -120,7 +133,8 @@ select {
   box-shadow: none; font-size: 12px; line-height: 1.4;
 }
 .leaflet-tooltip.tip::before { display: none; }
-.leaflet-names-pane, .leaflet-placenames-pane { pointer-events: none; }
+.leaflet-names-pane, .leaflet-placenames-pane, .leaflet-hover-pane { pointer-events: none; }
+.hover-ring { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; pointer-events: none; }
 .maplabel { position: absolute; left: 0; top: 0; height: 14px; line-height: 14px; white-space: nowrap; pointer-events: none; font-size: 11px; }
 .maplabel.country { font-size: 12px; font-weight: 600; color: rgba(244, 241, 234, 0.5); }
 .maplabel.province { color: rgba(244, 241, 234, 0.4); }
@@ -206,8 +220,6 @@ select {
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
 .tile strong { display: block; font-size: 26px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tile span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.tile.red strong { color: var(--red); }
-.tile.gold strong { color: var(--gold); }
 .rank li button, .dayrow {
   display: flex; width: 100%; background: transparent; border: 0; text-align: left; cursor: pointer;
 }
@@ -246,6 +258,7 @@ select {
   .main { flex-direction: column; flex: none; }
   .view { flex: none; height: 54vh; height: min(54dvh, 96vw); }
   .legend { display: none; }
+  .key { display: flex; }
   .mapctl { left: auto; right: 10px; top: 10px; }
   .float.day { top: auto; right: auto; left: 10px; bottom: 24px; }
   .timeline { flex-wrap: wrap; }
