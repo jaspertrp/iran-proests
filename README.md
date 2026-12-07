@@ -22,7 +22,7 @@ Map and data: Jasper Roest, The Right Place.
   | Protest in Iran | red | circle |
   | Rally abroad | gold | circle |
   | Strike or economic protest | blue | square |
-  | Prison hunger strike | violet | triangle |
+  | Prison hunger strike | violet | one larger circle per prison, with the number of hunger strikes in a bubble |
   | Wall slogan or poster | light blue-green | diamond |
 
 - The protests of one place lie around it as a round pile, the first in the middle and later ones further out. Zoomed out, a pile is pressed together; a click on it zooms in to where every dot lies free. A click on a dot opens that protest.

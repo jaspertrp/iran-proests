@@ -24,7 +24,7 @@
     { id: "street", one: "Protest in Iran", many: "Protests in Iran", color: "#ff3b3b", shape: "circle" },
     { id: "abroad", one: "Rally abroad", many: "Rallies abroad", color: "#f2c14e", shape: "circle" },
     { id: "strike", one: "Strike or economic protest", many: "Strikes and economic protests", color: "#6ab3fd", shape: "square" },
-    { id: "prison", one: "Prison hunger strike", many: "Prison hunger strikes", color: "#9461e8", shape: "triangle" },
+    { id: "prison", one: "Prison hunger strike", many: "Prison hunger strikes", color: "#9461e8", shape: "prison" },
     { id: "wall", one: "Wall slogan or poster", many: "Wall slogans and posters", color: "#5ef9f1", shape: "diamond" }
   ];
   // Index = the scope code in the data file.
@@ -57,7 +57,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", js: false, links: true, q: "", from: 0, to: null, row: 0, key: "" };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", js: false, links: false, q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -276,6 +276,8 @@
         region: mostUsed(acc.regions),
         country: mostUsed(acc.countries),
         total: acc.n,
+        prison: mostUsed(acc.prisons) || "",
+        prisonTotal: sumOf(acc.prisons),
         order: 0,
         arc: null
       };
@@ -301,6 +303,12 @@
 
   function lastShownDay() { return state.to === null ? data.lastDay : Math.min(state.to, data.lastDay); }
   function isWhole() { return state.from === 0 && lastShownDay() === data.lastDay; }
+  function sumOf(counts) {
+    var sum = 0;
+    counts.forEach(function (count) { sum += count; });
+    return sum;
+  }
+
   function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.js || state.q); }
 
   function rank(counts) {
@@ -377,7 +385,8 @@
     var parts = path.split("/").filter(Boolean);
     state.row = parts[0] === "protest" ? Number(parts[1]) || 0 : 0;
     state.key = "";
-    if (parts[0] === "place" && parts[1]) {
+    state.prison = parts[0] === "prison";
+    if ((parts[0] === "place" || parts[0] === "prison") && parts[1]) {
       try { state.key = decodeURIComponent(parts[1]); } catch (e) { state.key = parts[1]; }
     }
     state.view = params.get("view") === "list" ? "list" : "map";
@@ -386,7 +395,7 @@
     state.country = params.get("country") || "";
     state.prov = params.get("prov") || "";
     state.js = params.get("js") === "1";
-    state.links = params.get("links") !== "0";
+    state.links = params.get("links") === "1";
     state.q = params.get("q") || "";
   }
 
@@ -398,9 +407,9 @@
     if (state.country) params.set("country", state.country);
     if (state.prov) params.set("prov", state.prov);
     if (state.js) params.set("js", "1");
-    if (!state.links) params.set("links", "0");
+    if (state.links) params.set("links", "1");
     if (state.q) params.set("q", state.q);
-    var path = state.row ? "/protest/" + state.row : state.key ? "/place/" + encodeURIComponent(state.key) : "/";
+    var path = state.row ? "/protest/" + state.row : state.key ? (state.prison ? "/prison/" : "/place/") + encodeURIComponent(state.key) : "/";
     var query = params.toString();
     return "#" + path + (query ? "?" + query : "");
   }
@@ -436,7 +445,7 @@
   var drawn = {
     count: 0, radius: 0, left: 0, top: 0, cols: 0, rows: 0,
     xs: new Float32Array(0), ys: new Float32Array(0), who: new Int32Array(0), next: new Int32Array(0), head: new Int32Array(0),
-    piles: [], byKey: new Map()
+    piles: [], byKey: new Map(), prisons: []
   };
 
   var GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));  // the turn from one dot to the next in a pile
@@ -686,9 +695,14 @@
     var shown = [];
     drawn.piles.forEach(function (pile) {
       var at = L.point(pile.x - origin.x, pile.y - origin.y);
-      if (inView(at)) shown.push({ place: pile.place, at: at, reach: pile.extent, box: { x: at.x - pile.extent, y: at.y - pile.extent, w: 2 * pile.extent, h: 2 * pile.extent } });
+      if (inView(at)) shown.push({ place: pile.place, at: at, reach: pile.extent, core: pile.core, box: { x: at.x - pile.extent, y: at.y - pile.extent, w: 2 * pile.extent, h: 2 * pile.extent } });
     });
     shown.sort(function (a, b) { return b.place.total - a.place.total; });
+    // No name covers the number of a prison.
+    var bubbles = [];
+    drawn.prisons.forEach(function (jail) {
+      if (jail.bubble) bubbles.push({ x: jail.bubble.x - origin.x - 1, y: jail.bubble.y - origin.y - 1, w: jail.bubble.w + 2, h: jail.bubble.h + 2 });
+    });
 
     // No name goes under the buttons, the legend or the day shown on the map.
     var taken = [];
@@ -717,12 +731,12 @@
           { x: item.at.x - width / 2, y: item.at.y + gap }
         ];
         // The few largest places in view may write their name over much smaller piles; every other name keeps clear of them.
-        var least = i < 6 ? item.reach * 0.8 : 0;
+        var least = i < 6 ? item.core * 0.8 : 0;
         for (var k = 0; k < spots.length; k++) {
           var box = { x: spots[k].x, y: spots[k].y, w: width, h: LABEL_HEIGHT };
           if (box.x < 2 || box.y < 2 || box.x + box.w > size.x - 2 || box.y + box.h > size.y - 2) continue;
-          var free = !taken.some(function (other) { return overlaps(box, other); }) && !shown.some(function (other) {
-            if (other === item || other.reach < least) return false;
+          var free = !taken.some(function (other) { return overlaps(box, other); }) && !bubbles.some(function (other) { return overlaps(box, other); }) && !shown.some(function (other) {
+            if (other === item || other.core < least) return false;
             // A name may lie on a very large pile only when its own place lies on that pile too.
             if (other.reach > 40 && Math.hypot(item.at.x - other.at.x, item.at.y - other.at.y) < other.reach) return false;
             return overlaps(box, other.box);
@@ -737,6 +751,7 @@
       }
     }
 
+    taken = taken.concat(bubbles);
     var under = [];
     if (basemap) {
       if (zoom >= 5 && zoom <= 8) under = under.concat(basemap.waters);
@@ -812,6 +827,44 @@
     if (outline) ctx.stroke();
   }
 
+  // A prison: a violet circle with a light triangle in it.
+  function drawPrison(ctx, x, y, r) {
+    ctx.fillStyle = TYPES[3].color;
+    ctx.strokeStyle = "rgba(11, 15, 23, 0.9)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 6.2832);
+    ctx.fill();
+    ctx.stroke();
+    if (r < 5) return;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 0.52);
+    ctx.lineTo(x + r * 0.48, y + r * 0.34);
+    ctx.lineTo(x - r * 0.48, y + r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // The number of hunger strikes of a prison, in a light bubble like a notification.
+  function drawBubble(ctx, box, text) {
+    var r = box.h / 2;
+    ctx.beginPath();
+    ctx.moveTo(box.x + r, box.y);
+    ctx.lineTo(box.x + box.w - r, box.y);
+    ctx.arc(box.x + box.w - r, box.y + r, r, -1.5708, 1.5708);
+    ctx.lineTo(box.x + r, box.y + box.h);
+    ctx.arc(box.x + r, box.y + r, r, 1.5708, 4.7124);
+    ctx.closePath();
+    ctx.fillStyle = "#f4f1ea";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(11, 15, 23, 0.9)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#0b0f17";
+    ctx.fillText(text, box.x + box.w / 2, box.y + box.h / 2 + 0.5);
+  }
+
   // Draws every protest in view as its own dot, and remembers where each dot is.
   function drawDots() {
     if (!dotsLayer || !dotsLayer._ctx || !dotsLayer._bounds) return;
@@ -849,24 +902,42 @@
     var chosen = selectedProtest();
     var chosenAt = null;
     var color = "";
+    // A prison is one larger circle with the number of its hunger strikes in a bubble. The other protests of
+    // the same place lie around it, so the circle never covers them.
+    // Zoomed out to the world, a prison stays small, so the dots around it can still be seen.
+    var prisonRadius = zoom < 4 ? Math.max(3.4, 1.6 * radius) : Math.max(5.5, 1.9 * radius);
+    var jails = [];
+    drawn.prisons = [];
     data.places.forEach(function (place) {
       var list = view.byPlace.get(place.key);
       if (!list) return;
-      var count = list.length;
+      var others = list;
+      var jailed = 0;
+      if (place.prisonTotal) {
+        others = list.filter(function (it) { return it.type !== 3; });
+        jailed = list.length - others.length;
+      }
+      var count = others.length;
       var centre = map.latLngToLayerPoint([place.lat, place.lon]);
+      var hole = jailed ? prisonRadius + (count ? radius * 1.3 + 1.5 : 0) : 0;
       var reach = pileRadius(count, zoom);
-      var extent = reach + radius;
-      if (centre.x + extent < bounds.min.x || centre.x - extent > bounds.max.x || centre.y + extent < bounds.min.y || centre.y - extent > bounds.max.y) return;
-      var pile = { place: place, x: centre.x, y: centre.y, count: count, extent: extent, free: liesFree(count, zoom) };
+      var outer = Math.sqrt(hole * hole + reach * reach);
+      var extent = Math.max(count ? outer + radius : 0, jailed ? prisonRadius + 2 : 0);
+      var margin = extent + (jailed ? 16 : 0);
+      if (centre.x + margin < bounds.min.x || centre.x - margin > bounds.max.x || centre.y + margin < bounds.min.y || centre.y - margin > bounds.max.y) return;
+      // core: how large the pile would be without its prison; names are ranked against that.
+      var core = count ? reach + radius : prisonRadius;
+      var pile = { place: place, x: centre.x, y: centre.y, count: count, extent: extent, core: core, free: liesFree(count, zoom), jailed: jailed };
       drawn.piles.push(pile);
       drawn.byKey.set(place.key, pile);
+      if (jailed) jails.push(pile);
       while (turns.cos.length < count) {
         turns.cos.push(Math.cos(turns.cos.length * GOLDEN_ANGLE));
         turns.sin.push(Math.sin(turns.sin.length * GOLDEN_ANGLE));
       }
       for (var i = 0; i < count; i++) {
-        var item = list[i];
-        var distance = count > 1 ? reach * Math.sqrt((i + 0.5) / count) : 0;
+        var item = others[i];
+        var distance = count > 1 || hole ? Math.sqrt(hole * hole + reach * reach * (i + 0.5) / count) : 0;
         var x = centre.x + distance * turns.cos[i];
         var y = centre.y + distance * turns.sin[i];
         var type = TYPES[item.type];
@@ -886,10 +957,46 @@
       }
     });
 
-    // The protest that is open gets a white ring and lies on top. An open place gets a ring around its pile.
+    // The prisons lie on top of all dots. Bubbles go to the largest prisons first; one that would cover
+    // another bubble is left out until the map is zoomed in further.
+    jails.forEach(function (pile) {
+      drawPrison(ctx, pile.x, pile.y, prisonRadius);
+      drawn.prisons.push({ place: pile.place, x: pile.x, y: pile.y, r: prisonRadius, count: pile.jailed, bubble: null });
+    });
+    if (zoom >= 4) {
+      ctx.font = "600 10px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      var placed = [];
+      drawn.prisons.slice().sort(function (a, b) { return b.count - a.count || a.place.order - b.place.order; }).forEach(function (jail) {
+        var text = fmt(jail.count);
+        var w = Math.max(15, Math.ceil(ctx.measureText(text).width) + 8);
+        var h = 15;
+        var cx = jail.x + jail.r * 0.8 + w / 2 - 4;
+        var cy = jail.y - jail.r * 0.8;
+        var box = { x: cx - w / 2, y: cy - h / 2, w: w, h: h };
+        var clash = placed.some(function (b) { return box.x < b.x + b.w + 1 && b.x < box.x + box.w + 1 && box.y < b.y + b.h + 1 && b.y < box.y + box.h + 1; });
+        if (clash) return;
+        placed.push(box);
+        jail.bubble = box;
+        drawBubble(ctx, box, text);
+      });
+    }
+
+    // The protest that is open gets a white ring and lies on top. An open place or prison gets a ring around it.
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
-    if (chosenAt) {
+    var openJail = null;
+    if (chosen && chosen.type === 3) openJail = chosen.placeKey;
+    else if (state.key && !state.row && state.prison) openJail = state.key;
+    if (openJail) {
+      var jail = drawn.prisons.find(function (j) { return j.place.key === openJail; });
+      if (jail) {
+        ctx.beginPath();
+        ctx.arc(jail.x, jail.y, jail.r + 3, 0, 6.2832);
+        ctx.stroke();
+      }
+    } else if (chosenAt) {
       ctx.fillStyle = chosenAt[2].color;
       drawShape(ctx, shaped ? chosenAt[2].shape : "circle", chosenAt[0], chosenAt[1], radius, false);
       ctx.beginPath();
@@ -929,6 +1036,21 @@
     return best;
   }
 
+  // The prison under a point (its circle or its bubble), if any.
+  function prisonAt(point, slack) {
+    var best = null;
+    var bestDistance = Infinity;
+    drawn.prisons.forEach(function (jail) {
+      var dx = jail.x - point.x;
+      var dy = jail.y - point.y;
+      var distance = dx * dx + dy * dy;
+      var b = jail.bubble;
+      var onBubble = b && point.x >= b.x - slack && point.x <= b.x + b.w + slack && point.y >= b.y - slack && point.y <= b.y + b.h + slack;
+      if ((distance <= (jail.r + slack) * (jail.r + slack) || onBubble) && distance < bestDistance) { best = jail; bestDistance = distance; }
+    });
+    return best;
+  }
+
   function clearHover() {
     if (hoverOn === "") return;
     hoverOn = "";
@@ -954,6 +1076,11 @@
   // Under the pointer: a dot that lies free says which protest it is; a pressed pile says how many it holds.
   function onMapHover(event) {
     if (zooming || !data) return;
+    var jail = prisonAt(event.layerPoint, 2);
+    if (jail) {
+      showHover("j" + jail.place.key, jail.x, jail.y, jail.r + 3, (jail.place.prison || jail.place.name) + ": " + plural(jail.count, "hunger strike", "hunger strikes") + ". Click to see them");
+      return;
+    }
     var k = dotAt(event.layerPoint, 3);
     if (k < 0) { clearHover(); return; }
     var protest = data.protests[drawn.who[k]];
@@ -967,6 +1094,8 @@
   // on a wide screen the list of that place opens beside the map as well.
   function onMapClick(event) {
     if (zooming || !data) return;
+    var jail = prisonAt(event.layerPoint, coarsePointer() ? 8 : 2);
+    if (jail) { clearHover(); openPrison(jail.place.key, true); return; }
     var k = dotAt(event.layerPoint, coarsePointer() ? 9 : 3);
     if (k < 0) return;
     var protest = data.protests[drawn.who[k]];
@@ -979,6 +1108,7 @@
     if (!narrowScreen()) {
       state.row = 0;
       state.key = pile.place.key;
+      state.prison = false;
       expanded.place = false;
       refresh({ base: false, push: true });
     }
@@ -1262,34 +1392,47 @@
     return el("button", { type: "button", class: "icon", "data-key": "close", "aria-label": "Close panel", title: "Close panel", onclick: closePanel }, "✕");
   }
 
+  // The list of a place. A prison at the place has a list of its own; the place's list shows the other protests
+  // and a button to the prison.
   function placePanel(place) {
-    var items = visible.filter(function (it) { return it.placeKey === place.key; });
-    var hidden = Math.max(0, place.total - items.length);
+    var inPrison = place.prisonTotal > 0 && (state.prison || place.total === place.prisonTotal);
+    var here = visible.filter(function (it) { return it.placeKey === place.key; });
+    var items = here.filter(function (it) { return (it.type === 3) === inPrison; });
+    var jailed = inPrison ? 0 : here.length - items.length;
+    var total = inPrison ? place.prisonTotal : place.total - place.prisonTotal;
+    var hidden = Math.max(0, total - items.length);
+    var one = inPrison ? "hunger strike" : "protest";
+    var many = inPrison ? "hunger strikes" : "protests";
+    var title = inPrison ? place.prison || place.name : place.name;
     var shown = expanded.place ? items : items.slice(0, 100);
     var days = {};
     items.forEach(function (it) { days[it.day] = 1; });
     var first = items[0];
     var last = items[items.length - 1];
-    var where = place.group === "in" ? [place.region, "Iran"].filter(Boolean).join(", ") : place.country;
+    var where = place.group === "in" ? [inPrison && place.name !== title ? place.name : "", place.region, "Iran"].filter(Boolean).join(", ") : place.country;
     return [
-      el("div", { class: "bar" }, el("span", { class: "where", text: place.group === "in" ? "Place inside Iran" : "City abroad" }), closeButton()),
+      el("div", { class: "bar" }, el("span", { class: "where", text: inPrison ? "Prison" : place.group === "in" ? "Place inside Iran" : "City abroad" }), closeButton()),
       el("div", { class: "scroll" },
         el("div", { class: "head" },
-          el("h2", { dir: "auto", text: place.name }),
-          where !== "" && where !== place.name ? el("p", { class: "muted", text: where }) : null),
+          el("h2", { dir: "auto", text: title }),
+          where !== "" && where !== title ? el("p", { class: "muted", text: where }) : null),
         first && last
-          ? el("p", { text: plural(items.length, "protest", "protests") + " on " + plural(Object.keys(days).length, "day", "days") + ", from " + formatDate(first.date) + " to " + formatDate(last.date) })
-          : el("p", { text: "No protests here match the filters and the period shown" }),
-        hidden > 0 ? el("p", { class: "small muted", text: plural(hidden, "more protest here falls", "more protests here fall") + " outside the filters or the period shown" }) : null,
+          ? el("p", { text: plural(items.length, one, many) + " on " + plural(Object.keys(days).length, "day", "days") + ", from " + formatDate(first.date) + " to " + formatDate(last.date) })
+          : el("p", { text: "No " + many + " here match the filters and the period shown" }),
+        hidden > 0 ? el("p", { class: "small muted", text: plural(hidden, "more " + one + " here falls", "more " + many + " here fall") + " outside the filters or the period shown" }) : null,
+        jailed > 0 ? el("button", { type: "button", class: "btn outline jail", "data-key": "prison", onclick: function () { openPrison(place.key); } },
+          el("span", { class: "with-sym" }, symbol(3), el("span", { text: plural(jailed, "hunger strike", "hunger strikes") + " in " + (place.prison || "the prison here") }))) : null,
+        inPrison && place.total > place.prisonTotal ? el("button", { type: "button", class: "btn outline jail", "data-key": "town", onclick: function () { openPlace(place.key); } },
+          "Other protests in " + place.name) : null,
         el("ol", null, shown.map(function (it) {
           return el("li", null, el("button", { type: "button", class: "dayrow", onclick: function () { openProtest(it.row, true); } },
-            el("span", { class: "top-line" }, el("span", { class: "with-sym" }, symbol(it.type), el("span", { class: "num", text: formatDate(it.date) })), it.name !== place.name ? el("span", { class: "small muted", text: it.name }) : null),
+            el("span", { class: "top-line" }, el("span", { class: "with-sym" }, symbol(it.type), el("span", { class: "num", text: formatDate(it.date) })), it.name !== title ? el("span", { class: "small muted", text: it.name }) : null),
             it.what !== "" ? el("span", { class: "clamp", text: it.what }) : null));
         })),
         items.length > 100 && !expanded.place ? el("button", { type: "button", class: "btn outline", onclick: function () { expanded.place = true; renderPanel(); } }, "Show all " + fmt(items.length)) : null,
         el("div", { class: "actions" },
           copyButton(),
-          formButton("Add a protest here", { kind: FORM_NEW, place: place.name, country: place.country })))
+          formButton("Add a protest here", { kind: FORM_NEW, place: title, country: place.country })))
     ];
   }
 
@@ -1337,7 +1480,9 @@
               el("p", null, ext(post[1], "Open the post")));
           }))) : null,
         el("div", { class: "actions" },
-          place ? el("button", { type: "button", class: "btn outline", onclick: function () { openPlace(place.key); } },
+          place && protest.type === 3 && place.prisonTotal
+            ? el("button", { type: "button", class: "btn outline", onclick: function () { openPrison(place.key); } }, "All hunger strikes in " + (place.prison || place.name))
+            : place ? el("button", { type: "button", class: "btn outline", onclick: function () { openPlace(place.key); } },
             // A place inside Iran can hold a few spots of one town; then it is not named after one of them here.
             place.group === "out" || protest.name === place.name || baseName(protest.name) === place.name ? "All protests in " + place.name : "All protests at this place") : null,
           copyButton(),
@@ -1352,7 +1497,7 @@
     var panel = $("panel");
     var protest = selectedProtest();
     var place = protest ? undefined : selectedPlace();
-    var id = protest ? "p" + protest.row : place ? "k" + place.key : "overview";
+    var id = protest ? "p" + protest.row : place ? (state.prison ? "j" : "k") + place.key : "overview";
     var scroll = panel.querySelector(".scroll");
     var keep = panelFor === id && scroll ? scroll.scrollTop : 0;
     // The panel is built again on every change. The button that had the keyboard focus gets it back.
@@ -1417,9 +1562,21 @@
     panelAt = 0;
   }
 
+  // Opens the list of hunger strikes of the prison at a place. The map moves to it, unless it was picked on the map.
+  function openPrison(key, onMap) {
+    state.row = 0;
+    state.key = key;
+    state.prison = true;
+    expanded.place = false;
+    refresh({ base: false, push: true });
+    var place = data.placeByKey.get(key);
+    if (!onMap && place) focusOn(place.lat, place.lon, false);
+  }
+
   function openPlace(key) {
     state.row = 0;
     state.key = key;
+    state.prison = false;
     expanded.place = false;
     refresh({ base: false, push: true });
     var place = data.placeByKey.get(key);
@@ -1430,6 +1587,7 @@
   function openProtest(row, push, onMap) {
     state.row = row;
     state.key = "";
+    state.prison = false;
     refresh({ base: false, push: push });
     var protest = selectedProtest();
     if (!onMap && protest && protest.lat !== null && protest.lon !== null) focusOn(protest.lat, protest.lon, true);
@@ -1438,6 +1596,7 @@
   function closePanel() {
     state.row = 0;
     state.key = "";
+    state.prison = false;
     refresh({ base: false, push: true });
   }
 
