@@ -1196,9 +1196,49 @@
 
   // When the map opens, every city abroad is joined to Tehran for a few seconds. Then a spark runs
   // along every line to Tehran, taking the line away behind it; all sparks arrive at the same moment.
+  // In Tehran the sparks fly out again and become the lion and sun, with "Javid Shah" under it.
   var INTRO_HOLD = 3000;
   var INTRO_FLY = 3000;
-  var INTRO_LAND = 3000;
+  var INTRO_LAND = 5400;
+
+  // The line drawing of the lion and sun of Iran's historic flag, as lines of points. A point is two
+  // letters for x and two for y, in base 36, on a grid of 1,296 steps across the width; a dash ends a line.
+  var LION_RATIO = 0.6775;
+  var LION_LINES = "2haz2k80315y3z404n325m226n1b7i0u9i07bj04co0bdb0m-k06zk46vk005l004kx68kx6wl070-db0nb6119c1o7k2p6a3y5e574q6v4e8o4cay-dc0ne10s-fd1bg80y-os0ypn1b-ga0yit6y-or0ym770-8i1b7g1t672p5b3o4m4q445s3p723h8k3eap-i07afd1c-pn1cn07c-zo2qzg2eyz27yc2axu2p-vy34w72nwu2cxg2gxt2p-vz35wo36x43bxi3qxj4axg4jx04vwi4ww34pug31ty2pt62hsr2hs52nrp2vr73cqt40qm4pqo5n-zn2syx30yj3cyd3uyb4jy54wxm5hwz5pw95ovp5gtr3jt53bsv3bss3e-i732j32y-mt32ly2y-j42yju6tk06z-l070l66slx2y-j06vi732-lz6ymt32-be3wbs3ac037c83hce3y-91389n3dai3z-et38e23gdc3z-903a8z3t8n4n8q5c-f54aeu3oeu3a-rj4mri4ern44s13nsj3dss3e-aw3ean3maj3z-ch3yct3hd03ed73mdc3z-rj4msr3j-st3jtg46tg4brs5t-9n4k9d3v-eg3ve64k-pj44q94m-fj44ht7d-ph44n67g-f54af55c-e54mdt4qdk50-9b5d9b4w9m4m-ei5dei4ye74m-nv7yq94m-rp5trg5arg4qrj4m-f65dfq60g26n-7a8681648q5e-qn5oq660o181-r16hqo5o-rr5urt61sl6puc7pup7t-9g788y6t8w6i9462-ej64ep6nem6we678-9u6eaa68ap68b86kbd6vbd7ob881av8dat8nav8qb78qbe8ybt91-cs8pcq8dcb7yc77eca6qci6gcw68dc68du6e-rl72r36i-ol8qr06i-h580h17pgb6pg56n-g16og67agi7t-dd6scq71-ab6tay72-rm74sf7n-op8vrj74-9j9d978u928b957s9g7a-e67aei7yei8he49d-k07djg7jj47i-ky7dk17d-l07dll7jlx7i-vs7gur7t-vt7gw48c-ly7im37omu7u-j37jiy7oi77u-td86sx7usg7o-sd7pp69m-mu7umz81no8c-ur7uvv8i-hd8bhn8ai67v-tf87ug8nul8t-769k7a907t88-pb9std88-g28agk8y-gm8zh28phc8c-od8znz8qno8c-vx8jwp9dx5a7x9bdx3c4wrcowdd1vpdguodptndq-cs8pce8qc88ybt91-qzbkr5bqtycov3cnvucbw5bzwcbiwdapwaabvy9svi9cux8wum8u-pfaoui8yul8u-oz9toi9bof90-9i9e8nam-ezame49e-6kbg6yao7v9s7w9m-bs9mbh9saq9u-cv9uc69sbu9m-hhb5g59yg29o-a49q9hb4-e5b5di9q-pcaop7akoz9u-atanaoacap9v-ctancyaccw9v-pfatuaa5ugb1-asaoa4c0-dic0ctao-3daq2haz-4baz3gaq-7jbg84au-gcbkfoav-bhawb6cg-c6aycgcg-0abj0sb51zb52haz-6jbh60b54tb54caz-izbwi7bchib4-qzbkr6bgufb2-hgb6hebmh0bogdbk-7ibg6kbi-8wbg8gc5-7jbh7ebw7ece-j1bwlfc1o5bkpdbi-qzbkpgbi-eubjfaca-0abj0tby21by2hc4-6ibj5zby4qby4cc4-fbcbfschgacigdc5gcbm-9ecs9tby-jackj0by-e5cudwc1-3icc4bc4-2ic53gcc-8gc57scg7gcg-9ecs8ud28id28ecw8gc5-i3cshkc6-ajd6aqcc-cvccczd8-faccfacyf1dbe6cv-7ech70dd-2icp3gci-4bck3hci-bscjbqdd-4cck5ud470dd-i4csiuctjacn-2hcp25d425dd2cdn-9ecs9jdg9pdnaid7-hndti0dui4dpi3ct-gmcwh0dj-d0dadhdpdsdte1dee4cw-tldqsgd8rtd2-bqddbadvaye0apdqajd7-bqddc1ducae2cge2cpdscyda-71eg70dd-8cdj7zea-fue7fjdj-2ddo37dq4adk4mdu4me44geb-fve8geejgvekh0e7h0dm-2cee27e52cdo-tmdsu9ewufgkunhdv3hwvvigw7jdw9kn-hmdui0ezi0fkhpfnh5fj-eee1emet-97eu9he4-7zea72eh-7zea80eu85f788fb8qf8-eneuf5f7fkfbfsf0fuea-2deg3iej4eec-4ef44mev4mem4ged-d7eedbf8-2beh27ew2cf6-anejajf8-byekbwfd-aifa9zfs9kfw9bfj97ev-emevehfhe8fudwfsdcfa-2df73kfb4df5-4ef64ifn3zg0-pxfqpofepcf8orf7obfe-3yg138g22jfy2afq2bf8-9ph194hc8yhc8th78ogo8sfa-ajfaaug0b1g8bcg5bwfe-dafacsg6cjg5byfe-jnfgk6fyl0ghm3gymph1-h4fkh6gch2go-g2gdftfq-9tin7eh16hg151gc4bga3zg2-lohnk7h1jdghj0g1-qjg6qxh5rbhus4iltsjf-ewgzeog7-svjtrvjgr4ixqci1pmgpp7gcovg7ocg7nrggnagu-h2gog4ge-g2ggg1h4fwhdfkhceyh0-dnhedjgk-ibgnish6jchkkji4-b0hhb4gp-cchiccgs-p1knp1jiooigo3i3nmhmnagw-9qh19wht-ewh1ethieihwe6htdohg-j9iii5huhih4-mph2mmham6hjlphn-cchjcvi4d5i6dnhg-hzish7i9gvhvgphi-9yhua5i0abi0azhi-b0hibji9bsi6cbhj-fwhug6ifgpiz-9uin9vhu-lliolaifl6i4-fij4f1i7-kiiajsii-kjiakoill1iy-i0ititirj9ij-jsijjtipkfjal0jmlojt-akjpa7jb9uio-hzithwixhcj0gqj0-gpj0gdj5fjj5-e4jueuk1f1jafij5-52o550nm54nc5omp66mf6um77vm78ymd98ly9vkjakjr-ljmdlolzljl3ljkbloju-svjuspkfsullssmcqvm7q0mfpgmroxncotnlovo5-dglddwkje2jv-tjm9tvk7-onkooulg-w1lgvuko-n6kumylvmlmt-9wmxatlrb8kz-ctm0cylud0la-onmcoflh-vtmcvslyvmll-cdlucbmdc4mo-lhmdkhm7jgm7ismfiamphqnbhmnmhoo5-o1manlncn0o4-v9mautnau7o4-bpmfado4-imo7innrj1najrn0kdmz-rnmyqun0q4ncpunopso7-61o762nr6dnc77n07vmz-94o68jo57joc-aco594o6-l4o7mxo5-rcocsgo5-sio5tdo9u6o5-2po952o5-52o55doa60o9-hoo5ado5-hoo5hzoailo9-nuo6n0o5-ovo5nxo6-pro9p6oaovo5-x5o9u7o5-k5ocl4o7";
+  var lionShape = null;
+
+  // Reads the lines once and puts a spark on them at every 1/48 of the width.
+  function lionOf() {
+    if (lionShape) return lionShape;
+    var lines = LION_LINES.split("-").map(function (text) {
+      var points = [];
+      for (var i = 0; i + 3 < text.length; i += 4) {
+        points.push([parseInt(text.slice(i, i + 2), 36) / 1295, parseInt(text.slice(i + 2, i + 4), 36) / 1295]);
+      }
+      return points;
+    });
+    // The same "random" numbers on every visit, so the lion always forms in the same way.
+    var seed = 7;
+    function next() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var sparks = [];
+    var step = 1 / 48;
+    lines.forEach(function (points) {
+      var due = 0;
+      for (var i = 0; i < points.length - 1; i++) {
+        var dx = points[i + 1][0] - points[i][0];
+        var dy = points[i + 1][1] - points[i][1];
+        var length = Math.sqrt(dx * dx + dy * dy);
+        while (due <= length) {
+          var share = length === 0 ? 0 : due / length;
+          sparks.push({ x: points[i][0] + dx * share, y: points[i][1] + dy * share, wait: next(), turn: next() - 0.5 });
+          due += step;
+        }
+        due -= length;
+      }
+    });
+    lionShape = { lines: lines, sparks: sparks, spots: new Float32Array(sparks.length * 2) };
+    return lionShape;
+  }
   var intro = null;
 
   function startIntro() {
@@ -1283,12 +1323,31 @@
         });
       }
     } else if (elapsed < INTRO_FLY + INTRO_LAND) {
-      // All sparks are in Tehran: a flash that widens and fades.
+      // All sparks are in Tehran: a flash, and then they fly out again and become the lion and sun.
       if (intro.phase === "fly") { intro.phase = "land"; linksLine.setLatLngs([]); }
       var since = elapsed - INTRO_FLY;
-      var q = Math.min(1, since / 1000);
+      var out = since > INTRO_LAND - 900 ? Math.max(0, (INTRO_LAND - since) / 900) : 1;
       var centre = map.latLngToContainerPoint(TEHRAN);
+      var shape = lionOf();
+      // The lion stands over Tehran, as large as the map allows, with room for the words under it.
+      var size = Math.max(140, Math.min(380, w * 0.7, (h - 110) / LION_RATIO));
+      var tall = size * LION_RATIO;
+      var left = Math.max(8, Math.min(w - size - 8, centre.x - size / 2));
+      var top = Math.max(8, Math.min(h - tall - 78, centre.y - tall * 0.55));
+      var midX = left + size / 2;
+      var midY = top + tall / 2 + 16;
+      // A soft dark veil behind it, so that the lion stands out from the dots of the map.
+      var veil = Math.min(1, since / 700) * out;
+      ctx.globalCompositeOperation = "source-over";
+      var shade = ctx.createRadialGradient(midX, midY, size * 0.2, midX, midY, size * 0.85);
+      shade.addColorStop(0, "rgba(8, 11, 18, " + (0.82 * veil) + ")");
+      shade.addColorStop(0.62, "rgba(8, 11, 18, " + (0.7 * veil) + ")");
+      shade.addColorStop(1, "rgba(8, 11, 18, 0)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(midX - size * 0.85, midY - size * 0.85, size * 1.7, size * 1.7);
       ctx.globalCompositeOperation = "lighter";
+      // The flash in Tehran: it widens and fades.
+      var q = Math.min(1, since / 1000);
       ctx.fillStyle = "rgba(255, 246, 216, " + (0.9 * (1 - q)) + ")";
       ctx.beginPath();
       ctx.arc(centre.x, centre.y, 3 + 5 * (1 - q), 0, 6.2832);
@@ -1302,21 +1361,63 @@
         ctx.arc(centre.x, centre.y, 4 + 44 * Math.sqrt(k), 0, 6.2832);
         ctx.stroke();
       });
-      // "Javid Shah" lights up over Tehran, in Persian and in English, and fades away.
-      var shown = since < 350 ? since / 350 : since > INTRO_LAND - 700 ? Math.max(0, (INTRO_LAND - since) / 700) : 1;
+      // The lines of the drawing light up when most sparks are in their place.
+      var lit = Math.max(0, Math.min(1, (since - 950) / 700)) * out;
+      if (lit > 0) {
+        ctx.strokeStyle = "rgba(" + gold + ", " + (0.6 * lit) + ")";
+        ctx.lineWidth = 1.1;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        shape.lines.forEach(function (points) {
+          points.forEach(function (point, i) {
+            if (i === 0) ctx.moveTo(left + point[0] * size, top + point[1] * size);
+            else ctx.lineTo(left + point[0] * size, top + point[1] * size);
+          });
+        });
+        ctx.stroke();
+      }
+      // Every spark leaves Tehran after its own short wait, swings out in a curve and stops on the drawing.
+      // At the end the sparks rise a little while they fade.
+      var spots = shape.spots;
+      shape.sparks.forEach(function (spark, i) {
+        var u = Math.min(1, (since - 120 - spark.wait * 450) / 800);
+        if (u <= 0) { spots[i * 2] = NaN; return; }
+        var eased = 1 - Math.pow(1 - u, 3);
+        var dx = left + spark.x * size - centre.x;
+        var dy = top + spark.y * size - centre.y;
+        var swing = Math.sin(u * 3.1416) * spark.turn * 0.5;
+        spots[i * 2] = centre.x + dx * eased - dy * swing;
+        spots[i * 2 + 1] = centre.y + dy * eased + dx * swing - (1 - out) * 12 * (0.4 + spark.wait);
+      });
+      // Four groups that twinkle out of step; for each group first the glow, then the bright core.
+      for (var group = 0; group < 4; group++) {
+        var twinkle = (0.74 + 0.26 * Math.sin(now / 170 + group * 1.571)) * out;
+        for (var layer = 0; layer < 2; layer++) {
+          var radius = layer === 0 ? 2.6 : 1.05;
+          ctx.fillStyle = layer === 0 ? "rgba(" + gold + ", " + (0.13 * twinkle) + ")" : "rgba(255, 240, 190, " + (0.95 * twinkle) + ")";
+          ctx.beginPath();
+          for (var n = group; n < shape.sparks.length; n += 4) {
+            if (isNaN(spots[n * 2])) continue;   // this spark has not left yet
+            ctx.moveTo(spots[n * 2] + radius, spots[n * 2 + 1]);
+            ctx.arc(spots[n * 2], spots[n * 2 + 1], radius, 0, 6.2832);
+          }
+          ctx.fill();
+        }
+      }
+      // "Javid Shah" lights up under the lion, in Persian and in English, and fades away with it.
+      var shown = Math.max(0, Math.min(1, (since - 1100) / 450)) * out;
       if (shown > 0) {
-        var grow = 0.92 + 0.08 * Math.min(1, since / 600);
         ctx.globalCompositeOperation = "source-over";
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
         ctx.save();
-        ctx.translate(centre.x, centre.y - 22);
-        ctx.scale(grow, grow);
+        ctx.translate(midX, top + tall + 52);
         ctx.shadowColor = "rgba(" + gold + ", " + (0.9 * shown) + ")";
         ctx.shadowBlur = 18;
         ctx.fillStyle = "rgba(255, 236, 170, " + shown + ")";
         ctx.font = "700 30px Vazirmatn, Tahoma, 'Segoe UI', sans-serif";
-        ctx.fillText("\u062c\u0627\u0648\u06cc\u062f \u0634\u0627\u0647", 0, -20);
+        ctx.fillText("جاوید شاه", 0, -20);
         ctx.font = "700 14px Inter, system-ui, sans-serif";
         ctx.fillStyle = "rgba(" + gold + ", " + shown + ")";
         if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
