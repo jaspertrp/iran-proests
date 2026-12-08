@@ -1198,7 +1198,7 @@
   // along every line to Tehran, taking the line away behind it; all sparks arrive at the same moment.
   var INTRO_HOLD = 3000;
   var INTRO_FLY = 3000;
-  var INTRO_LAND = 1000;
+  var INTRO_LAND = 3000;
   var intro = null;
 
   function startIntro() {
@@ -1285,7 +1285,8 @@
     } else if (elapsed < INTRO_FLY + INTRO_LAND) {
       // All sparks are in Tehran: a flash that widens and fades.
       if (intro.phase === "fly") { intro.phase = "land"; linksLine.setLatLngs([]); }
-      var q = (elapsed - INTRO_FLY) / INTRO_LAND;
+      var since = elapsed - INTRO_FLY;
+      var q = Math.min(1, since / 1000);
       var centre = map.latLngToContainerPoint(TEHRAN);
       ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = "rgba(255, 246, 216, " + (0.9 * (1 - q)) + ")";
@@ -1301,6 +1302,27 @@
         ctx.arc(centre.x, centre.y, 4 + 44 * Math.sqrt(k), 0, 6.2832);
         ctx.stroke();
       });
+      // "Javid Shah" lights up over Tehran, in Persian and in English, and fades away.
+      var shown = since < 350 ? since / 350 : since > INTRO_LAND - 700 ? Math.max(0, (INTRO_LAND - since) / 700) : 1;
+      if (shown > 0) {
+        var grow = 0.92 + 0.08 * Math.min(1, since / 600);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        ctx.save();
+        ctx.translate(centre.x, centre.y - 22);
+        ctx.scale(grow, grow);
+        ctx.shadowColor = "rgba(" + gold + ", " + (0.9 * shown) + ")";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "rgba(255, 236, 170, " + shown + ")";
+        ctx.font = "700 30px Vazirmatn, Tahoma, 'Segoe UI', sans-serif";
+        ctx.fillText("\u062c\u0627\u0648\u06cc\u062f \u0634\u0627\u0647", 0, -20);
+        ctx.font = "700 14px Inter, system-ui, sans-serif";
+        ctx.fillStyle = "rgba(" + gold + ", " + shown + ")";
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
+        ctx.fillText("JAVID SHAH", 0, 0);
+        ctx.restore();
+      }
     } else {
       stopIntro();
       paint();
