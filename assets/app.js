@@ -394,7 +394,6 @@
     state.country = params.get("country") || "";
     state.prov = params.get("prov") || "";
     state.sort = SORTS.some(function (sort) { return sort.id === params.get("sort"); }) ? params.get("sort") : "new";
-    state.links = params.get("links") === "1";
     state.style = ["big", "dots"].indexOf(params.get("style")) >= 0 ? params.get("style") : "small";
     state.q = params.get("q") || "";
   }
@@ -407,7 +406,6 @@
     if (state.country) params.set("country", state.country);
     if (state.prov) params.set("prov", state.prov);
     if (state.sort !== "new") params.set("sort", state.sort);
-    if (state.links) params.set("links", "1");
     if (state.style !== "small") params.set("style", state.style);
     if (state.q) params.set("q", state.q);
     var path = state.row ? "/protest/" + state.row : state.key ? (state.prison ? "/prison/" : "/place/") + encodeURIComponent(state.key) : "/";
@@ -1204,7 +1202,7 @@
   var intro = null;
 
   function startIntro() {
-    if (reducedMotion() || state.view !== "map" || state.links || state.row || state.key) return;
+    if (reducedMotion() || state.view !== "map" || state.row || state.key) return;
     intro = { phase: "lines", timer: 0, frame: 0, canvas: null, places: [], begun: 0 };
     linksDrawn = "";
     paint();
