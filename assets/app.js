@@ -1781,7 +1781,7 @@
   }
 
   function load() {
-    fetch("data/protests.json")
+    fetch("data/protests.json", { cache: "no-cache" })
       .then(function (response) {
         if (!response.ok) throw new Error("The data file answered with status " + response.status);
         return response.json();
