@@ -1666,6 +1666,60 @@
         expanded[slot] ? "Show fewer" : "Show all " + items.length) : null);
   }
 
+  // The side panel opens with the numbers in one row and, under them, the news: the newest protests first.
+  var NEWS_STEP = 15;
+  var PRISON = 3;   // the place of the prison hunger strikes in TYPES
+  var newsShown = NEWS_STEP;
+  var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  // One piece of news. The hunger strike of a day is one piece for all its prisons; it opens on the first of them.
+  function newsItem(it, prisons) {
+    var region = regionOf(it);
+    var where = prisons > 1 ? "Hunger strike in " + fmt(prisons) + " prisons" : (it.name || "Untitled") + (region !== "" && region !== it.name ? ", " + region : "");
+    return el("li", null, el("button", { type: "button", class: "newsitem", onclick: function () { openProtest(it.row, true); } },
+      el("span", { class: "place" }, symbol(it.type), el("span", { text: where })),
+      el("span", { class: "what", text: it.what || TYPES[it.type].one })));
+  }
+
+  // The newest protests that pass the filters, a heading for every day, and under it what happened where.
+  function newsSection() {
+    var rows = visible.slice().sort(function (a, b) { return b.day - a.day || b.row - a.row; });
+    if (rows.length === 0) return null;
+    var perDay = new Map();
+    var week = 0;
+    rows.forEach(function (it) { perDay.set(it.day, (perDay.get(it.day) || 0) + 1); if (it.day > rows[0].day - 7) week += 1; });
+    var entries = [];
+    var strikes = new Map();
+    rows.forEach(function (it) {
+      if (it.type !== PRISON) { entries.push({ it: it, prisons: 0 }); return; }
+      var entry = strikes.get(it.day);
+      if (!entry) { entry = { it: it, prisons: 0 }; strikes.set(it.day, entry); entries.push(entry); }
+      entry.prisons += 1;
+      if (it.row < entry.it.row) entry.it = it;
+    });
+    var parts = [];
+    var list = null;
+    var day = null;
+    entries.slice(0, newsShown).forEach(function (entry) {
+      var it = entry.it;
+      if (it.day !== day) {
+        day = it.day;
+        parts.push(el("h4", { class: "newsday" },
+          el("span", { text: WEEKDAYS[new Date(it.date + "T00:00:00Z").getUTCDay()] + " " + formatDate(it.date) }),
+          el("span", { class: "count", text: plural(perDay.get(day), "protest", "protests") })));
+        list = el("ul", { class: "news" });
+        parts.push(list);
+      }
+      list.appendChild(newsItem(it, entry.prisons));
+    });
+    return el("section", { class: "newsbox" },
+      el("div", { class: "newshead" },
+        el("h3", { text: "Latest protests" }),
+        el("span", { class: "small muted", text: fmt(week) + " in the last 7 days" })),
+      el("div", { class: "newsfeed" }, parts),
+      entries.length > newsShown ? el("button", { type: "button", class: "btn ghost", "data-key": "more-news", onclick: function () { newsShown += NEWS_STEP * 2; renderPanel(); } }, "Show older protests") : null);
+  }
+
   function overviewPanel() {
     var s = view.stats;
     var narrowed = hasFilters() || !isWhole();
@@ -1675,10 +1729,11 @@
         el("p", { class: "muted", text: "Since 28 December 2025, Iranians have protested against the regime inside Iran and in cities around the world. " + (state.style === "dots" ? "Each dot is one protest: click it to read what happened and where that is known from." : "Each circle is a place: click it to see its protests, what happened and where that is known from.") })),
       el("div", { class: "tiles" },
         tile(s.protests, s.protests === 1 ? "protest" : "protests"),
-        s.places > 0 || s.protests === 0 ? tile(s.places, s.places === 1 ? "place inside Iran" : "places inside Iran") : null,
+        s.places > 0 || s.protests === 0 ? tile(s.places, s.places === 1 ? "place in Iran" : "places in Iran") : null,
         s.cities > 0 || s.protests === 0 ? tile(s.cities, s.cities === 1 ? "city abroad" : "cities abroad") : null,
-        s.countries > 0 || s.protests === 0 ? tile(s.countries, s.countries === 1 ? "country abroad" : "countries abroad") : null),
+        s.countries > 0 || s.protests === 0 ? tile(s.countries, s.countries === 1 ? "country" : "countries") : null),
       narrowed ? el("p", { class: "small muted", text: "These numbers follow the filters and the period shown. All protests: " + fmt(data.protests.length) }) : null,
+      newsSection(),
       el("div", null, el("button", { type: "button", class: "btn primary", "data-key": "next", disabled: visible.length === 0, onclick: function () { var rows = ordered(); if (rows[0]) openProtest(rows[0].row, true); } }, "Go through the protests")),
       typeList(),
       rankList("Countries abroad", view.countries, pickCountry, "countries"),

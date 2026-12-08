@@ -95,5 +95,7 @@ The buttons on the map switch between three ways of drawing: **Places** (default
 
 ## List and opening
 
+- The side panel opens with the four totals in one row and, under them, the news: the newest protests first, a heading per day, fifteen at a time ("Show older protests"). The news follows the filters and the period. The hunger strike of a day is one item for all its prisons.
+
 - The list follows every filter above it (where, kind, country, province, search and period). It is sorted newest first; the Sort menu also gives oldest first, place, country or province, kind, and most sources first. The order is kept in the address (`sort=`), and the arrows of an open protest follow it.
 - When the map opens, every city abroad is joined to Tehran. After three seconds a spark runs along each line to Tehran, taking the line away behind it, and all sparks arrive together. In Tehran the sparks fly out again and become the lion and sun of Iran's historic flag, drawn in light, with "Javid Shah" (in Persian and English) under it; after a few seconds it fades. The drawing is kept in `assets/app.js` as lines of points (`LION_LINES`). With "reduce motion" switched on in the system, this is left out. The "Lines to Tehran" box still shows the lines for good; it is not kept in the address, so a shared link always opens with the sparks.

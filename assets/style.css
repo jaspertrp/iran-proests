@@ -292,3 +292,19 @@ select {
 /* The sparks that fly to Tehran when the map opens. */
 .sparks { position: absolute; top: 0; left: 0; z-index: 640; pointer-events: none; }
 .mapctl[hidden] { display: none !important; }
+
+/* side panel: the numbers in one row, and the news */
+.tiles { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px 12px; }
+.tile strong { font-size: 20px; }
+.tile span { font-size: 11px; }
+.newsbox { display: flex; flex-direction: column; gap: 10px; }
+.newshead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.newsfeed { display: flex; flex-direction: column; gap: 6px; }
+.newsday { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line, rgba(255,255,255,.1)); font-size: 13px; font-weight: 700; }
+.newsday:first-child { margin-top: 0; }
+.newsday .count { font-size: 12px; font-weight: 400; color: var(--muted); }
+.news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.newsitem { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.newsitem:hover { background: var(--hover); }
+.newsitem .place { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.newsitem .what { font-size: 13px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
