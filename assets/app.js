@@ -1399,7 +1399,7 @@
     return el("div", { class: "scroll" },
       el("div", { class: "head" },
         el("h2", { text: "One voice, everywhere" }),
-        el("p", { class: "muted", text: "Since 28 December 2025, Iranians have protested against the regime inside Iran and in cities around the world. Each dot is one protest: click it to read what happened and where that is known from." })),
+        el("p", { class: "muted", text: "Since 28 December 2025, Iranians have protested against the regime inside Iran and in cities around the world. " + (state.style === "dots" ? "Each dot is one protest: click it to read what happened and where that is known from." : "Each circle is a place: click it to see its protests, what happened and where that is known from.") })),
       el("div", { class: "tiles" },
         tile(s.protests, s.protests === 1 ? "protest" : "protests"),
         s.places > 0 || s.protests === 0 ? tile(s.places, s.places === 1 ? "place inside Iran" : "places inside Iran") : null,
