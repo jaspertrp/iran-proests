@@ -290,5 +290,5 @@ select {
 .sortby select { color: var(--text, #fff); }
 
 /* The sparks that fly to Tehran when the map opens. */
-.sparks { position: absolute; inset: 0; z-index: 640; pointer-events: none; }
+.sparks { position: absolute; top: 0; left: 0; z-index: 640; pointer-events: none; }
 .mapctl[hidden] { display: none !important; }

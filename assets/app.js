@@ -1243,6 +1243,8 @@
     if (canvasEl.width !== Math.round(w * ratio) || canvasEl.height !== Math.round(h * ratio)) {
       canvasEl.width = Math.round(w * ratio);
       canvasEl.height = Math.round(h * ratio);
+      canvasEl.style.width = w + "px";
+      canvasEl.style.height = h + "px";
     }
     var ctx = canvasEl.getContext("2d");
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
