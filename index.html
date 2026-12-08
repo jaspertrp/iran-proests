@@ -61,14 +61,19 @@
             <button type="button" id="fit-world">World</button>
             <button type="button" id="fit-iran">Iran</button>
           </div>
+          <div class="mapctl styles" role="group" aria-label="How the protests are drawn">
+            <button type="button" data-style="small" aria-pressed="true" title="One small circle per place">Places</button>
+            <button type="button" data-style="big" aria-pressed="false" title="One circle per place, sized by the number of protests">By size</button>
+            <button type="button" data-style="dots" aria-pressed="false" title="One dot per protest">Each protest</button>
+          </div>
           <ul class="legend" id="legend">
             <li><span class="sym circle t-street"></span>Protest in Iran</li>
             <li><span class="sym circle t-abroad"></span>Rally abroad</li>
             <li><span class="sym square t-strike"></span>Strike or economic protest</li>
-            <li><span class="sym prison t-prison"></span>Prison hunger strikes (number per prison)</li>
+            <li><span class="sym prison t-prison"></span>Prison hunger strike</li>
             <li><span class="sym diamond t-wall"></span>Wall slogan or poster</li>
             <li id="legend-links"><span class="line"></span>Line from Tehran to a city abroad</li>
-            <li class="muted">One dot is one protest</li>
+            <li class="muted" id="legend-note">One circle per place. Colour: the most common kind there</li>
           </ul>
           <div class="float day" id="day" hidden></div>
           <div class="float empty" id="empty">Loading the protests</div>

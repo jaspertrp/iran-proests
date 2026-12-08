@@ -22,7 +22,7 @@ Map and data: Jasper Roest, The Right Place.
   | Protest in Iran | red | circle |
   | Rally abroad | gold | circle |
   | Strike or economic protest | blue | square |
-  | Prison hunger strike | violet | one larger circle per prison, with the number of hunger strikes in a bubble |
+  | Prison hunger strike | violet | triangle (one larger circle per prison in the 'Each protest' view) |
   | Wall slogan or poster | light blue-green | diamond |
 
 - The protests of one place lie around it as a round pile, the first in the middle and later ones further out. Zoomed out, a pile is pressed together; a click on it zooms in to where every dot lies free. A click on a dot opens that protest.
@@ -88,3 +88,7 @@ The site sets no cookies, has no trackers and loads nothing from other websites:
 - Sources of the protests: named with every protest on the site.
 - Land, borders and lakes: [Natural Earth](https://www.naturalearthdata.com/), public domain. Country borders follow the set that the Netherlands recognises.
 - Map library: [Leaflet](https://leafletjs.com/), BSD 2-Clause licence (`assets/leaflet/LICENSE`).
+
+## Map styles
+
+The buttons on the map switch between three ways of drawing: **Places** (default: one small circle per place, in the colour of the kind of protest most common there), **By size** (one circle per place, its area growing with the number of protests) and **Each protest** (one dot per protest). The choice is kept in the address as `style=big` or `style=dots`.

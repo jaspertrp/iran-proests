@@ -148,6 +148,8 @@ select {
 .mapctl button { min-width: 48px; height: 30px; padding: 0 8px; border: 0; background: var(--raised); font-size: 12px; font-weight: 600; cursor: pointer; }
 .mapctl button + button { border-top: 1px solid var(--line-strong); }
 .mapctl button:hover { background: var(--hover); }
+.mapctl.styles { top: 160px; }
+.mapctl button[aria-pressed="true"] { background: var(--gold, #f2c14e); color: #0b0f17; }
 
 .legend {
   position: absolute; z-index: 1000; left: 10px; bottom: 22px; display: flex; flex-direction: column; gap: 4px;
@@ -263,6 +265,8 @@ select {
   .legend { display: none; }
   .key { display: flex; }
   .mapctl { left: auto; right: 10px; top: 10px; }
+  .mapctl.styles { top: auto; bottom: 24px; right: 10px; flex-direction: row; }
+  .mapctl.styles button + button { border-top: 0; border-left: 1px solid var(--line-strong); }
   .float.day { top: auto; right: auto; left: 10px; bottom: 24px; }
   .timeline { flex-wrap: wrap; }
   .track { order: 3; flex-basis: 100%; }

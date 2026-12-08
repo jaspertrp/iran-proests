@@ -57,7 +57,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", js: false, links: false, q: "", from: 0, to: null, row: 0, key: "", prison: false };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", js: false, links: false, style: "small", q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -396,6 +396,7 @@
     state.prov = params.get("prov") || "";
     state.js = params.get("js") === "1";
     state.links = params.get("links") === "1";
+    state.style = ["big", "dots"].indexOf(params.get("style")) >= 0 ? params.get("style") : "small";
     state.q = params.get("q") || "";
   }
 
@@ -408,6 +409,7 @@
     if (state.prov) params.set("prov", state.prov);
     if (state.js) params.set("js", "1");
     if (state.links) params.set("links", "1");
+    if (state.style !== "small") params.set("style", state.style);
     if (state.q) params.set("q", state.q);
     var path = state.row ? "/protest/" + state.row : state.key ? (state.prison ? "/prison/" : "/place/") + encodeURIComponent(state.key) : "/";
     var query = params.toString();
@@ -846,25 +848,6 @@
     ctx.fill();
   }
 
-  // The number of hunger strikes of a prison, in a light bubble like a notification.
-  function drawBubble(ctx, box, text) {
-    var r = box.h / 2;
-    ctx.beginPath();
-    ctx.moveTo(box.x + r, box.y);
-    ctx.lineTo(box.x + box.w - r, box.y);
-    ctx.arc(box.x + box.w - r, box.y + r, r, -1.5708, 1.5708);
-    ctx.lineTo(box.x + r, box.y + box.h);
-    ctx.arc(box.x + r, box.y + r, r, 1.5708, 4.7124);
-    ctx.closePath();
-    ctx.fillStyle = "#f4f1ea";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(11, 15, 23, 0.9)";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.fillStyle = "#0b0f17";
-    ctx.fillText(text, box.x + box.w / 2, box.y + box.h / 2 + 0.5);
-  }
-
   // Draws every protest in view as its own dot, and remembers where each dot is.
   function drawDots() {
     if (!dotsLayer || !dotsLayer._ctx || !dotsLayer._bounds) return;
@@ -877,6 +860,7 @@
     drawn.count = 0;
     drawn.piles = [];
     drawn.byKey = new Map();
+    drawn.prisons = [];
     if (!data || state.view !== "map") return;
 
     var zoom = map.getZoom();
@@ -902,8 +886,8 @@
     var chosen = selectedProtest();
     var chosenAt = null;
     var color = "";
-    // A prison is one larger circle with the number of its hunger strikes in a bubble. The other protests of
-    // the same place lie around it, so the circle never covers them.
+    if (state.style !== "dots") { drawPlaces(ctx, bounds, zoom, chosen); return; }
+    // A prison is one larger circle. The other protests of the same place lie around it, so the circle never covers them.
     // Zoomed out to the world, a prison stays small, so the dots around it can still be seen.
     var prisonRadius = zoom < 4 ? Math.max(3.4, 1.6 * radius) : Math.max(5.5, 1.9 * radius);
     var jails = [];
@@ -957,32 +941,11 @@
       }
     });
 
-    // The prisons lie on top of all dots. Bubbles go to the largest prisons first; one that would cover
-    // another bubble is left out until the map is zoomed in further.
+    // The prisons lie on top of all dots.
     jails.forEach(function (pile) {
       drawPrison(ctx, pile.x, pile.y, prisonRadius);
       drawn.prisons.push({ place: pile.place, x: pile.x, y: pile.y, r: prisonRadius, count: pile.jailed, bubble: null });
     });
-    if (zoom >= 4) {
-      ctx.font = "600 10px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      var placed = [];
-      drawn.prisons.slice().sort(function (a, b) { return b.count - a.count || a.place.order - b.place.order; }).forEach(function (jail) {
-        var text = fmt(jail.count);
-        var w = Math.max(15, Math.ceil(ctx.measureText(text).width) + 8);
-        var h = 15;
-        var cx = jail.x + jail.r * 0.8 + w / 2 - 4;
-        var cy = jail.y - jail.r * 0.8;
-        var box = { x: cx - w / 2, y: cy - h / 2, w: w, h: h };
-        var clash = placed.some(function (b) { return box.x < b.x + b.w + 1 && b.x < box.x + box.w + 1 && box.y < b.y + b.h + 1 && b.y < box.y + box.h + 1; });
-        if (clash) return;
-        placed.push(box);
-        jail.bubble = box;
-        drawBubble(ctx, box, text);
-      });
-    }
-
     // The protest that is open gets a white ring and lies on top. An open place or prison gets a ring around it.
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
@@ -1010,6 +973,67 @@
         ctx.stroke();
       }
     }
+  }
+
+  // The size of a place's circle: the same small circle everywhere, or (style "big") a circle whose area grows with the
+  // number of protests, up to a limit, so one busy place never covers a region.
+  function placeRadius(count, zoom) {
+    if (state.style === "big") {
+      var scale = zoom <= 3 ? 0.8 : zoom <= 5 ? 1 : 1.25;
+      return scale * Math.min(16, 2.2 + 1.25 * Math.sqrt(count));
+    }
+    return Math.min(5, 2.6 + 0.3 * Math.max(0, zoom - 3));
+  }
+
+  // One circle per place, in the colour of the kind of protest most common there.
+  function drawPlaces(ctx, bounds, zoom, chosen) {
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = "rgba(11, 15, 23, 0.85)";
+    var tally = [0, 0, 0, 0, 0];
+    data.places.forEach(function (place) {
+      var list = view.byPlace.get(place.key);
+      if (!list) return;
+      var count = list.length;
+      var r = placeRadius(count, zoom);
+      var centre = map.latLngToLayerPoint([place.lat, place.lon]);
+      if (centre.x + r < bounds.min.x || centre.x - r > bounds.max.x || centre.y + r < bounds.min.y || centre.y - r > bounds.max.y) return;
+      tally[0] = tally[1] = tally[2] = tally[3] = tally[4] = 0;
+      list.forEach(function (it) { tally[it.type] += 1; });
+      var main = 0;
+      for (var t = 1; t < 5; t++) if (tally[t] > tally[main]) main = t;
+      ctx.fillStyle = TYPES[main].color;
+      ctx.globalAlpha = state.style === "big" ? 0.85 : 1;
+      ctx.beginPath();
+      ctx.arc(centre.x, centre.y, r, 0, 6.2832);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+      var pile = { place: place, x: centre.x, y: centre.y, count: count, extent: r, core: r, free: true, jailed: 0, r: r };
+      drawn.piles.push(pile);
+      drawn.byKey.set(place.key, pile);
+    });
+    var openKey = chosen ? chosen.placeKey : state.key && !state.row ? state.key : "";
+    var open = openKey ? drawn.byKey.get(openKey) : null;
+    if (open) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(open.x, open.y, open.r + 3, 0, 6.2832);
+      ctx.stroke();
+    }
+  }
+
+  // The place whose circle lies under a point; of overlapping circles, the one whose centre is nearest.
+  function placeAt(point, slack) {
+    var best = null;
+    var bestDistance = Infinity;
+    drawn.piles.forEach(function (pile) {
+      var dx = pile.x - point.x;
+      var dy = pile.y - point.y;
+      var distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance <= pile.r + slack && distance < bestDistance) { best = pile; bestDistance = distance; }
+    });
+    return best;
   }
 
   // The dot nearest to a point of the map, if one lies within reach: its number in the last drawing, or -1.
@@ -1076,6 +1100,12 @@
   // Under the pointer: a dot that lies free says which protest it is; a pressed pile says how many it holds.
   function onMapHover(event) {
     if (zooming || !data) return;
+    if (state.style !== "dots") {
+      var at = placeAt(event.layerPoint, 2);
+      if (!at) { clearHover(); return; }
+      showHover("k" + at.place.key, at.x, at.y, at.r + 3, at.place.name + ": " + plural(at.count, "protest", "protests") + ". Click to see them");
+      return;
+    }
     var jail = prisonAt(event.layerPoint, 2);
     if (jail) {
       showHover("j" + jail.place.key, jail.x, jail.y, jail.r + 3, (jail.place.prison || jail.place.name) + ": " + plural(jail.count, "hunger strike", "hunger strikes") + ". Click to see them");
@@ -1094,6 +1124,17 @@
   // on a wide screen the list of that place opens beside the map as well.
   function onMapClick(event) {
     if (zooming || !data) return;
+    if (state.style !== "dots") {
+      var at = placeAt(event.layerPoint, coarsePointer() ? 8 : 2);
+      if (!at) return;
+      clearHover();
+      state.row = 0;
+      state.key = at.place.key;
+      state.prison = false;
+      expanded.place = false;
+      refresh({ base: false, push: true });
+      return;
+    }
     var jail = prisonAt(event.layerPoint, coarsePointer() ? 8 : 2);
     if (jail) { clearHover(); openPrison(jail.place.key, true); return; }
     var k = dotAt(event.layerPoint, coarsePointer() ? 9 : 3);
@@ -1186,6 +1227,12 @@
     $("links").checked = state.links;
     $("links-label").hidden = state.view !== "map";
     $("legend-links").hidden = !state.links;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-style]"), function (button) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-style") === state.style));
+    });
+    $("legend-note").textContent = state.style === "dots" ? "One dot is one protest"
+      : state.style === "big" ? "One circle per place; a bigger circle means more protests. Colour: the most common kind there"
+      : "One circle per place. Colour: the most common kind there";
     $("prov-chip").hidden = !state.prov;
     $("prov-chip").textContent = state.prov ? "Province: " + state.prov + "  ×" : "";
     $("clear").hidden = !hasFilters();
@@ -1673,6 +1720,13 @@
     $("clear").addEventListener("click", clearFilters);
     $("fit-world").addEventListener("click", function () { fitTo(WORLD, 5); });
     $("fit-iran").addEventListener("click", function () { fitTo(IRAN, 8); });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-style]"), function (button) {
+      button.addEventListener("click", function () {
+        if (state.style === button.getAttribute("data-style")) return;
+        state.style = button.getAttribute("data-style");
+        refresh({ base: false, push: true });
+      });
+    });
     $("play").addEventListener("click", togglePlay);
     $("whole").addEventListener("click", showWhole);
     $("from").addEventListener("input", function () {
