@@ -57,7 +57,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", js: false, links: false, style: "small", q: "", from: 0, to: null, row: 0, key: "", prison: false };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", links: false, style: "small", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -309,7 +309,7 @@
     return sum;
   }
 
-  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.js || state.q); }
+  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.q); }
 
   function rank(counts) {
     var out = [];
@@ -325,7 +325,6 @@
       if (state.region && it.group !== state.region) return false;
       if (state.country && it.country !== state.country) return false;
       if (state.prov && it.province !== state.prov) return false;
-      if (state.js && it.js === 0) return false;
       for (var i = 0; i < tokens.length; i++) { if (it.search.indexOf(tokens[i]) < 0) return false; }
       return true;
     });
@@ -394,7 +393,7 @@
     state.type = TYPES.some(function (type) { return type.id === params.get("type"); }) ? params.get("type") : "";
     state.country = params.get("country") || "";
     state.prov = params.get("prov") || "";
-    state.js = params.get("js") === "1";
+    state.sort = SORTS.some(function (sort) { return sort.id === params.get("sort"); }) ? params.get("sort") : "new";
     state.links = params.get("links") === "1";
     state.style = ["big", "dots"].indexOf(params.get("style")) >= 0 ? params.get("style") : "small";
     state.q = params.get("q") || "";
@@ -407,7 +406,7 @@
     if (state.type) params.set("type", state.type);
     if (state.country) params.set("country", state.country);
     if (state.prov) params.set("prov", state.prov);
-    if (state.js) params.set("js", "1");
+    if (state.sort !== "new") params.set("sort", state.sort);
     if (state.links) params.set("links", "1");
     if (state.style !== "small") params.set("style", state.style);
     if (state.q) params.set("q", state.q);
@@ -480,19 +479,21 @@
   }
 
   // A curved line from Tehran to a city abroad, bowing north.
-  function arcOf(lat, lon) {
+  // arcAt gives the point a share t of the way along it: 0 is Tehran, 1 the city.
+  function arcAt(lat, lon, t) {
     var lat0 = TEHRAN[0];
     var lon0 = TEHRAN[1];
     var length = Math.hypot(lat - lat0, lon - lon0);
     var midLat = Math.min(80, (lat0 + lat) / 2 + length * 0.22);
     var midLon = (lon0 + lon) / 2;
+    var u = 1 - t;
+    return [u * u * lat0 + 2 * u * t * midLat + t * t * lat, u * u * lon0 + 2 * u * t * midLon + t * t * lon];
+  }
+  function arcOf(lat, lon, upTo) {
+    var end = upTo === undefined ? 1 : upTo;
     var steps = 24;
     var out = [];
-    for (var i = 0; i <= steps; i++) {
-      var t = i / steps;
-      var u = 1 - t;
-      out.push([u * u * lat0 + 2 * u * t * midLat + t * t * lat, u * u * lon0 + 2 * u * t * midLon + t * t * lon]);
-    }
+    for (var i = 0; i <= steps; i++) out.push(arcAt(lat, lon, end * i / steps));
     return out;
   }
 
@@ -1172,7 +1173,7 @@
     var zoom = map.getZoom();
     var lines = [];
     var sum = 0;
-    if (state.links) {
+    if (state.links || (intro && intro.phase === "lines")) {
       view.byPlace.forEach(function (list, key) {
         var place = data.placeByKey.get(key);
         if (!place.arc) return;
@@ -1182,7 +1183,7 @@
     }
     // The lines are only set again when another set of cities is shown: while the timeline plays, most steps add none.
     var signature = lines.length + ":" + sum;
-    if (signature !== linksDrawn) { linksDrawn = signature; linksLine.setLatLngs(lines); }
+    if (signature !== linksDrawn && !(intro && intro.phase !== "lines")) { linksDrawn = signature; linksLine.setLatLngs(lines); }
     // Close to Tehran every line meets, so the lines fade as the map zooms in.
     var opacity = zoom <= 3 ? 0.38 : zoom <= 5 ? 0.24 : zoom <= 7 ? 0.12 : 0.06;
     if (opacity !== linksOpacity) { linksOpacity = opacity; linksLine.setStyle({ opacity: opacity }); }
@@ -1191,6 +1192,121 @@
     // Placing the names is the slowest part. While the timeline plays they are placed a few times a second, not at every step.
     var now = Date.now();
     if (!playTimer || now - namesAt > 320) { namesAt = now; drawLabels(); }
+  }
+
+  // ---------- the opening: lines to Tehran, then a spark along every line ----------
+
+  // When the map opens, every city abroad is joined to Tehran for a few seconds. Then a spark runs
+  // along every line to Tehran, taking the line away behind it; all sparks arrive at the same moment.
+  var INTRO_HOLD = 3000;
+  var INTRO_FLY = 3000;
+  var INTRO_LAND = 1000;
+  var intro = null;
+
+  function startIntro() {
+    if (reducedMotion() || state.view !== "map" || state.links || state.row || state.key) return;
+    intro = { phase: "lines", timer: 0, frame: 0, canvas: null, places: [], begun: 0 };
+    linksDrawn = "";
+    paint();
+    intro.timer = window.setTimeout(flyIntro, INTRO_HOLD);
+  }
+
+  function stopIntro() {
+    if (!intro) return;
+    window.clearTimeout(intro.timer);
+    window.cancelAnimationFrame(intro.frame);
+    if (intro.canvas) intro.canvas.remove();
+    intro = null;
+    linksDrawn = "";
+  }
+
+  function flyIntro() {
+    if (!intro) return;
+    view.byPlace.forEach(function (list, key) {
+      var place = data.placeByKey.get(key);
+      if (place.arc) intro.places.push(place);
+    });
+    if (intro.places.length === 0) { stopIntro(); paint(); return; }
+    var box = $("map");
+    intro.canvas = el("canvas", { class: "sparks", "aria-hidden": "true" });
+    box.appendChild(intro.canvas);
+    intro.phase = "fly";
+    intro.begun = window.performance.now();
+    intro.frame = window.requestAnimationFrame(introFrame);
+  }
+
+  function introFrame(now) {
+    if (!intro) return;
+    var canvasEl = intro.canvas;
+    var box = $("map");
+    var ratio = window.devicePixelRatio || 1;
+    var w = box.clientWidth;
+    var h = box.clientHeight;
+    if (canvasEl.width !== Math.round(w * ratio) || canvasEl.height !== Math.round(h * ratio)) {
+      canvasEl.width = Math.round(w * ratio);
+      canvasEl.height = Math.round(h * ratio);
+    }
+    var ctx = canvasEl.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var elapsed = now - intro.begun;
+    var gold = "242, 193, 78";
+    if (elapsed < INTRO_FLY) {
+      // Slow at first, faster towards Tehran. Every spark covers the same share of its own line, so all arrive together.
+      var p = elapsed / INTRO_FLY;
+      var at = 1 - p * p * (3 - 2 * p);
+      linksLine.setLatLngs(intro.places.map(function (place) { return arcOf(place.lat, place.lon, at); }));
+      if (!zooming) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+        intro.places.forEach(function (place) {
+          var head = map.latLngToContainerPoint(arcAt(place.lat, place.lon, at));
+          var tail = map.latLngToContainerPoint(arcAt(place.lat, place.lon, Math.min(1, at + 0.08)));
+          if ((head.x < -40 || head.x > w + 40 || head.y < -40 || head.y > h + 40) && (tail.x < -40 || tail.x > w + 40 || tail.y < -40 || tail.y > h + 40)) return;
+          var trail = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+          trail.addColorStop(0, "rgba(" + gold + ", 0)");
+          trail.addColorStop(1, "rgba(" + gold + ", 0.7)");
+          ctx.strokeStyle = trail;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(tail.x, tail.y);
+          ctx.lineTo(head.x, head.y);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(" + gold + ", 0.16)";
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, 4.5, 0, 6.2832);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 246, 216, 0.95)";
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, 1.6, 0, 6.2832);
+          ctx.fill();
+        });
+      }
+    } else if (elapsed < INTRO_FLY + INTRO_LAND) {
+      // All sparks are in Tehran: a flash that widens and fades.
+      if (intro.phase === "fly") { intro.phase = "land"; linksLine.setLatLngs([]); }
+      var q = (elapsed - INTRO_FLY) / INTRO_LAND;
+      var centre = map.latLngToContainerPoint(TEHRAN);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = "rgba(255, 246, 216, " + (0.9 * (1 - q)) + ")";
+      ctx.beginPath();
+      ctx.arc(centre.x, centre.y, 3 + 5 * (1 - q), 0, 6.2832);
+      ctx.fill();
+      [0, 0.18].forEach(function (delay) {
+        var k = Math.max(0, Math.min(1, (q - delay) / (1 - delay)));
+        if (k <= 0) return;
+        ctx.strokeStyle = "rgba(" + gold + ", " + (0.9 * (1 - k)) + ")";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(centre.x, centre.y, 4 + 44 * Math.sqrt(k), 0, 6.2832);
+        ctx.stroke();
+      });
+    } else {
+      stopIntro();
+      paint();
+      return;
+    }
+    intro.frame = window.requestAnimationFrame(introFrame);
   }
 
   function focusOn(lat, lon, zoomIn) {
@@ -1223,7 +1339,8 @@
     });
     $("kind").value = state.type;
     $("country").value = state.country;
-    $("js").checked = state.js;
+    $("prov").value = state.prov;
+    $("sort").value = state.sort;
     $("links").checked = state.links;
     $("links-label").hidden = state.view !== "map";
     $("legend-links").hidden = !state.links;
@@ -1233,8 +1350,6 @@
     $("legend-note").textContent = state.style === "dots" ? "One dot is one protest"
       : state.style === "big" ? "One circle per place; a bigger circle means more protests. Colour: the most common kind there"
       : "One circle per place. Colour: the most common kind there";
-    $("prov-chip").hidden = !state.prov;
-    $("prov-chip").textContent = state.prov ? "Province: " + state.prov + "  ×" : "";
     $("clear").hidden = !hasFilters();
   }
 
@@ -1331,18 +1446,53 @@
   var listItems = null;
 
   // Only the rows in view are drawn: the list can hold more than ten thousand protests.
+  // The order of the list: newest first unless another order is chosen.
+  var SORTS = [
+    { id: "new", label: "Newest first" },
+    { id: "old", label: "Oldest first" },
+    { id: "place", label: "Place, A to Z" },
+    { id: "region", label: "Country or province, A to Z" },
+    { id: "kind", label: "Kind of protest" },
+    { id: "sources", label: "Most sources first" }
+  ];
+  var orderedFor = null;
+  var orderedList = [];
+  function byText(a, b) { return a.localeCompare(b, "en", { sensitivity: "base" }); }
+  function ordered() {
+    if (state.view !== "list") return visible;
+    if (orderedFor === visible && orderedList.sortKey === state.sort) return orderedList;
+    var list = visible.slice();
+    var newest = function (a, b) { return b.day - a.day || b.row - a.row; };
+    var compare = {
+      new: newest,
+      old: function (a, b) { return a.day - b.day || a.row - b.row; },
+      place: function (a, b) { return byText(a.name || "~", b.name || "~") || newest(a, b); },
+      region: function (a, b) { return byText(regionOf(a) || "~", regionOf(b) || "~") || byText(a.name || "~", b.name || "~") || newest(a, b); },
+      kind: function (a, b) { return a.type - b.type || newest(a, b); },
+      sources: function (a, b) { return b.urls.length - a.urls.length || newest(a, b); }
+    }[state.sort] || newest;
+    list.sort(compare);
+    list.sortKey = state.sort;
+    orderedFor = visible;
+    orderedList = list;
+    return list;
+  }
+
   function drawList() {
     var box = $("list");
     if (box.hidden) return;
     if (!listInner) { listInner = el("ol"); box.appendChild(listInner); }
     // A new set of filters or a new period starts the list from its top again; opening a protest does not.
-    var signature = [state.region, state.type, state.country, state.prov, state.js, state.q, state.from, state.to].join("|");
+    var signature = [state.region, state.type, state.country, state.prov, state.q, state.from, state.to, state.sort].join("|");
     if (listItems !== signature) { listItems = signature; box.scrollTop = 0; }
-    listInner.style.height = visible.length * ROW + "px";
-    var first = Math.max(0, Math.floor(box.scrollTop / ROW) - 8);
-    var last = Math.min(visible.length, Math.ceil((box.scrollTop + box.clientHeight) / ROW) + 8);
+    var rows = ordered();
+    $("list-count").textContent = rows.length === 0 ? "No protests match these filters" : plural(rows.length, "protest", "protests");
+    listInner.style.height = rows.length * ROW + "px";
+    var top = box.scrollTop - listInner.offsetTop;
+    var first = Math.max(0, Math.floor(top / ROW) - 8);
+    var last = Math.min(rows.length, Math.ceil((top + box.clientHeight) / ROW) + 8);
     listInner.textContent = "";
-    for (var i = first; i < last; i++) listInner.appendChild(listRow(visible[i], i));
+    for (var i = first; i < last; i++) listInner.appendChild(listRow(rows[i], i));
   }
 
   function listRow(it, index) {
@@ -1406,7 +1556,7 @@
         s.cities > 0 || s.protests === 0 ? tile(s.cities, s.cities === 1 ? "city abroad" : "cities abroad") : null,
         s.countries > 0 || s.protests === 0 ? tile(s.countries, s.countries === 1 ? "country abroad" : "countries abroad") : null),
       narrowed ? el("p", { class: "small muted", text: "These numbers follow the filters and the period shown. All protests: " + fmt(data.protests.length) }) : null,
-      el("div", null, el("button", { type: "button", class: "btn primary", "data-key": "next", disabled: visible.length === 0, onclick: function () { if (visible[0]) openProtest(visible[0].row, true); } }, "Go through the protests")),
+      el("div", null, el("button", { type: "button", class: "btn primary", "data-key": "next", disabled: visible.length === 0, onclick: function () { var rows = ordered(); if (rows[0]) openProtest(rows[0].row, true); } }, "Go through the protests")),
       typeList(),
       rankList("Countries abroad", view.countries, pickCountry, "countries"),
       rankList("Provinces of Iran", view.provinces, pickProvince, "provinces"),
@@ -1484,9 +1634,10 @@
   }
 
   function protestPanel(protest) {
-    var position = visible.indexOf(protest);
-    var previous = position > 0 ? visible[position - 1] : undefined;
-    var following = position >= 0 && position < visible.length - 1 ? visible[position + 1] : undefined;
+    var rows = ordered();
+    var position = rows.indexOf(protest);
+    var previous = position > 0 ? rows[position - 1] : undefined;
+    var following = position >= 0 && position < rows.length - 1 ? rows[position + 1] : undefined;
     var place = protest.placeKey ? data.placeByKey.get(protest.placeKey) : undefined;
     var where = [protest.province, protest.country].filter(function (part) { return part !== "" && part !== protest.name; });
     var posts = data.xposts[String(protest.row)] || [];
@@ -1582,7 +1733,9 @@
     $("list").hidden = state.view !== "list";
     $("mapctl").hidden = state.view !== "map";
     $("legend").hidden = state.view !== "map";
+    document.querySelector(".mapctl.styles").hidden = state.view !== "map";
     renderTimeline();
+    if (intro && (state.view !== "map" || state.links || playTimer)) stopIntro();
     if (state.view === "map") {
       // The map measures itself again when it comes back from behind the list; a change of size it notices by itself.
       if (shownView !== "map") map.invalidateSize();
@@ -1657,7 +1810,7 @@
 
   function clearFilters() {
     $("search").value = "";
-    setFilter({ region: "", type: "", country: "", prov: "", js: false, q: "" }, true);
+    setFilter({ region: "", type: "", country: "", prov: "", q: "" }, true);
   }
 
   function setRange(from, to) {
@@ -1714,9 +1867,12 @@
       var name = $("country").value;
       setFilter(name ? { country: name, region: "out", prov: "" } : { country: "" }, true);
     });
-    $("js").addEventListener("change", function () { setFilter({ js: $("js").checked }, "if none"); });
+    $("prov").addEventListener("change", function () {
+      var name = $("prov").value;
+      setFilter(name ? { prov: name, region: "in", country: "" } : { prov: "" }, true);
+    });
+    $("sort").addEventListener("change", function () { state.sort = $("sort").value; listItems = ""; refresh({ base: false }); });
     $("links").addEventListener("change", function () { state.links = $("links").checked; refresh({ base: false }); });
-    $("prov-chip").addEventListener("click", function () { setFilter({ prov: "" }, true); });
     $("clear").addEventListener("click", clearFilters);
     $("fit-world").addEventListener("click", function () { fitTo(WORLD, 5); });
     $("fit-iran").addEventListener("click", function () { fitTo(IRAN, 8); });
@@ -1748,8 +1904,9 @@
       if (!protest || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
       var target = event.target;
       if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.closest(".leaflet-container"))) return;
-      var position = visible.indexOf(protest);
-      var next = event.key === "ArrowLeft" ? visible[position - 1] : position >= 0 ? visible[position + 1] : undefined;
+      var rows = ordered();
+      var position = rows.indexOf(protest);
+      var next = event.key === "ArrowLeft" ? rows[position - 1] : position >= 0 ? rows[position + 1] : undefined;
       if (next) openProtest(next.row, false);
     });
   }
@@ -1761,6 +1918,13 @@
     var country = $("country");
     country.appendChild(el("option", { value: "", text: "All countries" }));
     data.countries.forEach(function (name) { country.appendChild(el("option", { value: name, text: name })); });
+    var prov = $("prov");
+    prov.appendChild(el("option", { value: "", text: "All provinces" }));
+    var names = [];
+    data.protests.forEach(function (p) { if (p.group === "in" && p.province && names.indexOf(p.province) < 0) names.push(p.province); });
+    names.sort(function (a, b) { return a.localeCompare(b); }).forEach(function (name) { prov.appendChild(el("option", { value: name, text: name })); });
+    var sort = $("sort");
+    SORTS.forEach(function (option) { sort.appendChild(el("option", { value: option.id, text: option.label })); });
   }
 
   function start(raw) {
@@ -1778,6 +1942,7 @@
     else if (place) map.setView([place.lat, place.lon], 6, { animate: false });
     else if (state.view === "map") fitShown();
     else fitPending = true;
+    startIntro();
   }
 
   function load() {

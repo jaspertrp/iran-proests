@@ -16,7 +16,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-  <link rel="stylesheet" href="assets/style.css?v=20261208">
+  <link rel="stylesheet" href="assets/style.css?v=20261208b">
 </head>
 <body>
   <div id="app" class="loading">
@@ -45,10 +45,9 @@
       <div class="extra" id="extra">
         <select id="kind" aria-label="Kind of protest"></select>
         <select id="country" aria-label="Country abroad"></select>
-        <label class="check"><input type="checkbox" id="js"> Javid Shah chanted or written</label>
+        <select id="prov" aria-label="Province of Iran"></select>
         <label class="check" id="links-label"><input type="checkbox" id="links"> Lines to Tehran</label>
       </div>
-      <button type="button" id="prov-chip" class="chip on" hidden></button>
       <button type="button" id="clear" class="btn ghost" hidden>Clear filters</button>
     </div>
 
@@ -56,7 +55,7 @@
       <section class="stage">
         <div class="view">
           <div id="map" aria-label="Map of the protests"></div>
-          <div id="list" hidden></div>
+          <div id="list" hidden><div class="listbar"><span id="list-count" aria-live="polite"></span><label class="sortby">Sort <select id="sort"></select></label></div></div>
           <div class="mapctl" id="mapctl">
             <button type="button" id="fit-world">World</button>
             <button type="button" id="fit-iran">Iran</button>
@@ -108,6 +107,6 @@
   </div>
   <noscript><p class="noscript">This map needs JavaScript. The data behind it is in the file data/protests.json.</p></noscript>
   <script src="assets/leaflet/leaflet.js"></script>
-  <script src="assets/app.js?v=20261208"></script>
+  <script src="assets/app.js?v=20261208b"></script>
 </body>
 </html>

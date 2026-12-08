@@ -282,3 +282,13 @@ select {
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }
+
+/* The bar above the list: how many protests, and their order. */
+.listbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--bg, #0b0f17); border-bottom: 1px solid var(--line, rgba(255,255,255,.12)); font-size: 13px; }
+#list-count { color: var(--muted); }
+.sortby { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.sortby select { color: var(--text, #fff); }
+
+/* The sparks that fly to Tehran when the map opens. */
+.sparks { position: absolute; inset: 0; z-index: 640; pointer-events: none; }
+.mapctl[hidden] { display: none !important; }
