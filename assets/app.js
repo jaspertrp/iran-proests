@@ -45,8 +45,6 @@
   var SOCIAL = { "x.com": 1, "twitter.com": 1, "t.me": 1, "instagram.com": 1, "facebook.com": 1, "youtube.com": 1 };
   // A first part of an address that names a kind of post, not an account.
   var POST_PATHS = { p: "post", i: "post", share: "post", reel: "video", reels: "video", tv: "video", watch: "video", shorts: "video", live: "video" };
-  // The map draws its own land, borders and names (data/basemap.json), so nothing is loaded from another website.
-  var LAND = { fill: "#161d2b", border: "#2a3448", iran: "#1d2638", province: "#36415a", outline: "#9aa0ad", water: "#0b0f17" };
   var WATERS = [["Caspian Sea", 39.6, 51.2], ["Persian Gulf", 27.2, 51.3]];
   var TEHRAN = [35.6892, 51.389];
   var WORLD = [[-47, -128], [63, 179]];
@@ -57,7 +55,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, links: false, style: "small", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, links: false, style: "small", base: "dark", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -459,6 +457,7 @@
     state.sort = SORTS.some(function (sort) { return sort.id === params.get("sort"); }) ? params.get("sort") : "new";
     state.style = ["big", "dots"].indexOf(params.get("style")) >= 0 ? params.get("style") : "small";
     state.q = params.get("q") || "";
+    state.base = BASES.indexOf(params.get("map")) > 0 ? params.get("map") : "dark";
   }
 
   function currentHash() {
@@ -472,6 +471,7 @@
     if (state.sort !== "new") params.set("sort", state.sort);
     if (state.style !== "small") params.set("style", state.style);
     if (state.q) params.set("q", state.q);
+    if (state.base !== "dark") params.set("map", state.base);
     var path = state.row ? "/protest/" + state.row : state.key ? (state.prison ? "/prison/" : "/place/") + encodeURIComponent(state.key) : "/";
     var query = params.toString();
     return "#" + path + (query ? "?" + query : "");
@@ -596,7 +596,7 @@
     });
     map.setView([30, 20], 2);
     map.attributionControl.setPrefix(false);
-    map.attributionControl.addAttribution("Land and borders: Natural Earth");
+    map.attributionControl.addAttribution("Map: Natural Earth");
     map.createPane("land").style.zIndex = "100";
     namesPane = map.createPane("names");
     namesPane.style.zIndex = "300";
@@ -604,6 +604,7 @@
     map.createPane("hover").style.zIndex = "440";
     placesPane = map.createPane("placenames");
     placesPane.style.zIndex = "450";
+    baseLayer = new BaseLayer({ pane: "land", padding: 0.4 }).addTo(map);
     linksLine = L.polyline([], { renderer: canvas, interactive: false, weight: 0.8, opacity: 0.38, color: TYPES[1].color }).addTo(map);
     linksOpacity = 0.38;
     // The layer of the dots is added before the handlers below, so after a move it has drawn before the names are placed.
@@ -641,47 +642,275 @@
     loadBasemap();
   }
 
-  // A ring is stored as whole numbers: the first point, then the step to every next point.
-  function ringOf(flat, unit) {
-    var out = [];
+  // ---------- the map under the protests ----------
+
+  // The map draws its own land, water, borders, roads and names from files on this site (data/basemap.json for
+  // the whole world, data/map/ for the detail from zoom level 5 on), so nothing is loaded from another website.
+  var THEMES = {
+    dark: {
+      water: "#0b0f17", land: "#161d2b", border: "#2a3448", iran: "#1d2638", province: "#36415a", outline: "#9aa0ad",
+      urban: "#222b3e", river: "#21385a", rail: "#3a4459", roads: ["#5a6782", "#46516b", "#353f55"], countryLine: "#46526e"
+    },
+    light: {
+      water: "#c9d6e2", land: "#efede7", border: "#b9b3a6", iran: "#fbfaf6", province: "#d3cdc0", outline: "#5d6678",
+      urban: "#e8e3d8", river: "#a8bfd3", rail: "#bcb6ab", roads: ["#d3a868", "#d9c7a6", "#ddd4c4"], countryLine: "#a69f92"
+    }
+  };
+  var BASES = ["dark", "light"];
+  var baseLayer = null;
+  var coarse = null;       // the whole world, simplified: drawn below zoom level 5, and where the detail is not loaded yet
+  var detail = null;       // which squares of detail exist: data/map/index.json
+  var squares = new Map(); // "a/30_50" -> { state: "loading" | "ready" | "failed", shapes }
+  var baseRedraw = 0;
+  var shownBase = "";
+
+  function themeOf() { return THEMES[state.base] || THEMES.dark; }
+
+  // Latitude and longitude to the position on the map at zoom level 0, where the world is 256 pixels wide.
+  var MERC = 256 / 360;
+  function worldX(lon) { return (lon + 180) * MERC; }
+  function worldY(lat) {
+    var s = Math.sin(Math.max(-85.05, Math.min(85.05, lat)) * Math.PI / 180);
+    return 128 - 128 * Math.log((1 + s) / (1 - s)) / (2 * Math.PI);
+  }
+
+  // A stored ring (first point, then steps, in whole numbers) to a list of positions at zoom level 0.
+  function decode(flat, unit) {
+    var out = new Float64Array(flat.length);
     var lat = 0;
     var lon = 0;
     for (var i = 0; i + 1 < flat.length; i += 2) {
       lat += flat[i];
       lon += flat[i + 1];
-      out.push([lat / unit, lon / unit]);
+      out[i] = worldX(lon / unit);
+      out[i + 1] = worldY(lat / unit);
     }
     return out;
   }
 
-  // Land, borders, the provinces of Iran and the larger lakes, drawn under the protests.
+  var BaseLayer = L.Renderer.extend({
+    _initContainer: function () {
+      this._container = document.createElement("canvas");
+      this._ctx = this._container.getContext("2d");
+    },
+    _destroyContainer: function () {
+      L.DomUtil.remove(this._container);
+      delete this._ctx;
+      delete this._container;
+    },
+    _update: function () {
+      if (this._map._animatingZoom && this._bounds) return;
+      L.Renderer.prototype._update.call(this);
+      var size = this._bounds.getSize();
+      this._ratio = L.Browser.retina ? 2 : 1;
+      L.DomUtil.setPosition(this._container, this._bounds.min);
+      this._container.width = this._ratio * size.x;
+      this._container.height = this._ratio * size.y;
+      this._container.style.width = size.x + "px";
+      this._container.style.height = size.y + "px";
+      this.fire("update");
+      drawBase();
+    }
+  });
+
   function loadBasemap() {
     fetch("data/basemap.json")
       .then(function (response) { return response.ok ? response.json() : null; })
       .then(function (raw) {
         if (!raw || !map) return;
-        var renderer = L.canvas({ pane: "land", padding: 0.4 });
-        var shapes = function (rings) { return rings.map(function (flat) { return [ringOf(flat, raw.unit)]; }); };
-        var style = function (extra) {
-          var options = { pane: "land", renderer: renderer, interactive: false, fillOpacity: 1, weight: 0.7 };
-          Object.keys(extra).forEach(function (key) { options[key] = extra[key]; });
-          return options;
-        };
+        var polys = function (rings) { return rings.map(function (flat) { return [decode(flat, raw.unit)]; }); };
         var provinceRings = [];
         raw.provinces.forEach(function (province) { provinceRings = provinceRings.concat(province.rings); });
-        L.polygon(shapes(raw.land), style({ color: LAND.border, fillColor: LAND.fill })).addTo(map);
-        L.polygon(shapes(provinceRings), style({ color: LAND.province, fillColor: LAND.iran, weight: 0.6 })).addTo(map);
-        L.polygon(shapes(raw.lakes), style({ stroke: false, fillColor: LAND.water })).addTo(map);
-        L.polygon(shapes(raw.iran), style({ color: LAND.outline, fill: false, weight: 1.2 })).addTo(map);
+        coarse = { land: polys(raw.land), provinces: polys(provinceRings), lakes: polys(raw.lakes), iran: polys(raw.iran) };
         basemap = {
           countries: raw.labels.map(function (label) { return { kind: "country", text: label[0], lat: label[1], lon: label[2] }; }),
           provinces: raw.provinces.map(function (province) { return { kind: "province", text: PROVINCES[province.name] || province.name, lat: province.at[0], lon: province.at[1] }; }),
           waters: WATERS.map(function (water) { return { kind: "water", text: water[0], lat: water[1], lon: water[2] }; })
         };
         sortCountryNames();
+        drawBase();
         drawLabels();
       })
       .catch(function () {});
+    fetch("data/map/index.json")
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (raw) {
+        if (!raw || !map) return;
+        detail = { unit: raw.unit, levels: {} };
+        ["a", "b"].forEach(function (level) {
+          detail.levels[level] = { size: raw[level].size, zoom: raw[level].zoom, cells: new Set(raw[level].cells) };
+        });
+        drawBase();
+      })
+      .catch(function () {});
+  }
+
+  function loadSquare(id) {
+    squares.set(id, { state: "loading" });
+    fetch("data/map/" + id + ".json")
+      .then(function (response) { if (!response.ok) throw new Error(); return response.json(); })
+      .then(function (raw) {
+        var unit = detail.unit;
+        var poly = function (rings) { return rings.map(function (flat) { return decode(flat, unit); }); };
+        var shapes = {
+          land: (raw.land || []).map(poly),
+          iran: (raw.iran || []).map(poly),
+          lakes: (raw.lakes || []).map(function (f) { return { z: f[0], rings: poly(f[1]) }; }),
+          urban: (raw.urban || []).map(function (f) { return { z: f[0], rings: poly(f[1]) }; }),
+          borders: (raw.borders || []).map(function (flat) { return decode(flat, unit); }),
+          prov: (raw.prov || []).map(function (flat) { return decode(flat, unit); }),
+          iranline: (raw.iranline || []).map(function (flat) { return decode(flat, unit); }),
+          rivers: (raw.rivers || []).map(function (f) { return { z: f[0], line: decode(f[1], unit) }; }),
+          rail: (raw.rail || []).map(function (f) { return { z: f[0], line: decode(f[1], unit) }; }),
+          roads: (raw.roads || []).map(function (f) { return { c: f[0], z: f[1], line: decode(f[2], unit) }; }),
+          towns: (raw.towns || []).map(function (t) { return { kind: "town", text: t[0], lat: t[1], lon: t[2], z: t[3] }; })
+        };
+        squares.set(id, { state: "ready", shapes: shapes });
+        // Several squares often arrive close together: the map is drawn again once for all of them.
+        if (!baseRedraw) baseRedraw = requestAnimationFrame(function () { baseRedraw = 0; drawBase(); drawLabels(); });
+      })
+      .catch(function () { squares.set(id, { state: "failed" }); });
+  }
+
+  // The squares of detail in view at this zoom level, each with its place on the map at zoom level 0.
+  function squaresInView(zoom) {
+    if (!detail || zoom < 5) return [];
+    var level = zoom >= detail.levels.b.zoom ? "b" : "a";
+    var info = detail.levels[level];
+    var view = map.getBounds().pad(0.2);
+    var size = info.size;
+    var out = [];
+    var south = Math.max(-60, Math.floor(view.getSouth() / size) * size);
+    var west = Math.max(-180, Math.floor(view.getWest() / size) * size);
+    for (var lat = south; lat < Math.min(85, view.getNorth()); lat += size) {
+      for (var lon = west; lon < Math.min(180, view.getEast()); lon += size) {
+        var key = lat + "_" + lon;
+        var id = level + "/" + key;
+        var box = [worldX(lon), worldY(Math.min(lat + size, 85.05)), worldX(lon + size), worldY(Math.max(lat, -85.05))];
+        if (!info.cells.has(key)) { out.push({ id: id, box: box, empty: true }); continue; }
+        var square = squares.get(id);
+        if (!square) loadSquare(id);
+        out.push({ id: id, box: box, square: square && square.state === "ready" ? square.shapes : null });
+      }
+    }
+    return out;
+  }
+
+  function drawBase() {
+    if (!baseLayer || !baseLayer._ctx || !baseLayer._bounds || !map) return;
+    var ctx = baseLayer._ctx;
+    var bounds = baseLayer._bounds;
+    var size = bounds.getSize();
+    var ratio = baseLayer._ratio || 1;
+    var t = themeOf();
+    var zoom = map.getZoom();
+    var scale = Math.pow(2, zoom);
+    var origin = map.getPixelOrigin();
+    var dx = -origin.x - bounds.min.x;
+    var dy = -origin.y - bounds.min.y;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, size.x, size.y);
+    ctx.fillStyle = t.water;
+    ctx.fillRect(0, 0, size.x, size.y);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    var trace = function (pts, close) {
+      ctx.moveTo(pts[0] * scale + dx, pts[1] * scale + dy);
+      for (var i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] * scale + dx, pts[i + 1] * scale + dy);
+      if (close) ctx.closePath();
+    };
+    var fillPolys = function (list, color, stroke, width) {
+      if (!list.length) return;
+      // Each shape is filled by itself: shapes of two squares overlap a little at the edge, and filled as one path
+      // with holes ("evenodd") that overlap would become a hole.
+      ctx.fillStyle = color;
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; }
+      list.forEach(function (rings) {
+        ctx.beginPath();
+        rings.forEach(function (ring) { trace(ring, true); });
+        ctx.fill("evenodd");
+        if (stroke) ctx.stroke();
+      });
+    };
+    var strokeLines = function (list, color, width, dash) {
+      if (!list.length) return;
+      ctx.beginPath();
+      list.forEach(function (pts) { trace(pts, false); });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash || []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+
+    if (coarse) {
+      fillPolys(coarse.land, t.land, t.border, 0.7);
+      fillPolys(coarse.provinces, t.iran, t.province, 0.6);
+      fillPolys(coarse.lakes, t.water);
+      if (zoom < 5) strokeLines(coarse.iran.map(function (rings) { return rings[0]; }), t.outline, 1.2);
+    }
+    var inView = squaresInView(zoom);
+    if (!inView.length) {
+      if (coarse && zoom >= 5) strokeLines(coarse.iran.map(function (rings) { return rings[0]; }), t.outline, 1.2);
+      return;
+    }
+    // Where a square of detail is ready (or holds only sea), the simplified world under it is covered with water first.
+    var ready = [];
+    ctx.fillStyle = t.water;
+    inView.forEach(function (cell) {
+      if (!cell.empty && !cell.square) return;
+      var b = cell.box;
+      ctx.fillRect(b[0] * scale + dx, b[1] * scale + dy, (b[2] - b[0]) * scale, (b[3] - b[1]) * scale);
+      if (cell.square) ready.push(cell.square);
+    });
+    var pick = function (layer, test) {
+      var out = [];
+      ready.forEach(function (s) { s[layer].forEach(function (f) { if (!test || test(f)) out.push(f); }); });
+      return out;
+    };
+    var shown = function (f) { return f.z <= zoom; };
+    var w = zoom >= 10 ? 1.6 : zoom >= 8 ? 1.25 : 1;
+    fillPolys(pick("land"), t.land);
+    fillPolys(pick("iran"), t.iran);
+    fillPolys(pick("urban", shown).map(function (f) { return f.rings; }), t.urban);
+    fillPolys(pick("lakes", shown).map(function (f) { return f.rings; }), t.water);
+    strokeLines(pick("rivers", shown).map(function (f) { return f.line; }), t.river, 0.9 * w);
+    strokeLines(pick("rail", shown).map(function (f) { return f.line; }), t.rail, 0.7 * w, [3, 2]);
+    [2, 1, 0].forEach(function (c) {
+      var width = (c === 0 ? 1.1 : c === 1 ? 0.8 : 0.6) * w;
+      strokeLines(pick("roads", function (f) { return f.c === c && f.z <= zoom; }).map(function (f) { return f.line; }), t.roads[c], width);
+    });
+    strokeLines(pick("prov"), t.province, 0.7);
+    strokeLines(pick("borders"), t.countryLine, 0.9);
+    strokeLines(pick("iranline"), t.outline, 1.3);
+    // Squares that are still loading keep the simplified outline of Iran.
+    if (coarse && inView.some(function (cell) { return !cell.empty && !cell.square; })) {
+      strokeLines(coarse.iran.map(function (rings) { return rings[0]; }), t.outline, 1.2);
+    }
+  }
+
+  // The names of towns in the squares of detail in view, the largest first.
+  function townsInView(zoom) {
+    var out = [];
+    if (zoom < 5) return out;
+    squaresInView(zoom).forEach(function (cell) {
+      if (cell.square) cell.square.towns.forEach(function (town) { if (town.z <= zoom) out.push(town); });
+    });
+    return out;
+  }
+
+  function applyTheme() {
+    var t = themeOf();
+    var node = $("map");
+    if (node) {
+      node.style.background = t.water;
+      node.classList.toggle("map-light", state.base === "light");
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-base]"), function (button) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-base") === state.base));
+    });
+    drawBase();
   }
 
   // Where two country names would touch, the country with more protests keeps its name.
@@ -699,7 +928,8 @@
     country: "600 12px " + FONT_FAMILY,
     province: "400 11px " + FONT_FAMILY,
     water: "italic 400 11px " + FONT_FAMILY,
-    place: "500 11px " + FONT_FAMILY
+    place: "500 11px " + FONT_FAMILY,
+    town: "400 10px " + FONT_FAMILY
   };
   var LABEL_HEIGHT = 14;
   var measureContext = document.createElement("canvas").getContext("2d");
@@ -772,16 +1002,16 @@
     // No name goes under the buttons, the legend or the day shown on the map.
     var taken = [];
     var frame = $("map").getBoundingClientRect();
-    [".leaflet-control-zoom", "#mapctl", "#legend", "#day", ".leaflet-control-attribution"].forEach(function (selector) {
+    [".leaflet-control-zoom", "#mapctl", ".mapctl.styles", ".mapctl.bases", "#legend", "#day", ".leaflet-control-attribution"].forEach(function (selector) {
       var node = document.querySelector(selector);
       var rect = node ? node.getBoundingClientRect() : null;
       if (rect && rect.width > 0) taken.push({ x: rect.left - frame.left - 4, y: rect.top - frame.top - 4, w: rect.width + 8, h: rect.height + 8 });
     });
     var written = 0;
+    var used = {};
     if (zoom >= 4) {
       var towns = {};
       shown.forEach(function (item) { var town = townOf(item.place); towns[town] = (towns[town] || 0) + 1; });
-      var used = {};
       var most = zoom < 5 ? 40 : 70;
       for (var i = 0; i < shown.length && written < most; i++) {
         var item = shown[i];
@@ -823,9 +1053,15 @@
       if (zoom >= 3 && zoom <= 7) under = under.concat(basemap.countries);
       if (zoom >= 6 && zoom <= 9) under = under.concat(basemap.provinces);
     }
+    // Towns from the map itself come last, and only where no place with protests already carries a name.
+    var townsWritten = 0;
+    under = under.concat(townsInView(zoom).filter(function (town) { return !used[town.text]; }));
+
     under.forEach(function (item) {
+      if (item.kind === "town" && townsWritten >= 60) return;
       var at = map.latLngToContainerPoint([item.lat, item.lon]);
       if (!inView(at)) return;
+      if (item.kind === "town" && shown.some(function (pile) { return Math.hypot(pile.at.x - at.x, pile.at.y - at.y) < pile.reach + 14; })) return;
       var width = textWidth(item.text, item.kind);
       var box = { x: at.x - width / 2, y: at.y - LABEL_HEIGHT / 2, w: width, h: LABEL_HEIGHT };
       if (box.x < 2 || box.y < 2 || box.x + box.w > size.x - 2 || box.y + box.h > size.y - 2) return;
@@ -833,8 +1069,9 @@
       // A name with dots all over it can't be read, so it is left out.
       var covered = 0;
       for (var j = 0; j < shown.length && covered < 2; j++) { if (overlaps(box, shown[j].box)) covered += shown[j].reach > 40 ? 2 : 1; }
-      if (covered >= 2) return;
+      if (covered >= (item.kind === "town" ? 1 : 2)) return;
       taken.push(box);
+      if (item.kind === "town") { townsWritten += 1; used[item.text] = true; }
       putLabel(namesPane, item.kind, item.text, box, origin);
     });
   }
@@ -2075,6 +2312,8 @@
     $("mapctl").hidden = state.view !== "map";
     $("legend").hidden = state.view !== "map";
     document.querySelector(".mapctl.styles").hidden = state.view !== "map";
+    document.querySelector(".mapctl.bases").hidden = state.view !== "map";
+    if (shownBase !== state.base) { shownBase = state.base; applyTheme(); }
     renderTimeline();
     if (intro && (state.view !== "map" || state.links || playTimer)) stopIntro();
     if (state.view === "map") {
@@ -2225,6 +2464,13 @@
       button.addEventListener("click", function () {
         if (state.style === button.getAttribute("data-style")) return;
         state.style = button.getAttribute("data-style");
+        refresh({ base: false, push: true });
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-base]"), function (button) {
+      button.addEventListener("click", function () {
+        if (state.base === button.getAttribute("data-base")) return;
+        state.base = button.getAttribute("data-base");
         refresh({ base: false, push: true });
       });
     });

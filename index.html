@@ -20,7 +20,7 @@
   <meta name="twitter:image" content="https://jaspertrp.github.io/iran-protests/og-lion.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-  <link rel="stylesheet" href="assets/style.css?v=20261209d">
+  <link rel="stylesheet" href="assets/style.css?v=20261209e">
 </head>
 <body>
   <div id="app" class="loading">
@@ -70,6 +70,10 @@
             <button type="button" data-style="big" aria-pressed="false" title="One circle per place, sized by the number of protests">By size</button>
             <button type="button" data-style="dots" aria-pressed="false" title="One dot per protest">Each protest</button>
           </div>
+          <div class="mapctl bases" role="group" aria-label="Map">
+            <button type="button" data-base="dark" aria-pressed="true" title="Dark map">Dark</button>
+            <button type="button" data-base="light" aria-pressed="false" title="Light map">Light</button>
+          </div>
           <ul class="legend" id="legend">
             <li><span class="sym circle t-street"></span>Protest in Iran</li>
             <li><span class="sym circle t-abroad"></span>Rally abroad</li>
@@ -112,6 +116,6 @@
   </div>
   <noscript><p class="noscript">This map needs JavaScript. The data behind it is in the file data/protests.json.</p></noscript>
   <script src="assets/leaflet/leaflet.js"></script>
-  <script src="assets/app.js?v=20261209d"></script>
+  <script src="assets/app.js?v=20261209e"></script>
 </body>
 </html>

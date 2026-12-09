@@ -43,9 +43,11 @@ The filter "With a post or video" (`media=1` in the address) shows only the prot
 | `index.html`, `assets/style.css`, `assets/app.js` | The site. Plain HTML, CSS and JavaScript; there is no build step. |
 | `assets/leaflet/` | Leaflet 1.9.4, the map library, with its licence. |
 | `data/protests.json` | The protests. |
-| `data/basemap.json` | Land, borders, the provinces of Iran, lakes and country names, drawn under the protests. |
+| `data/basemap.json` | Land, borders, the provinces of Iran, lakes and country names, drawn under the protests when zoomed out. |
+| `data/map/` | The detailed map from zoom level 5 on: land, borders, built-up areas, rivers, roads, railways and towns, in squares (`a/` for zoom 5 to 7, `b/` from zoom 8), listed in `index.json`. |
 | `tools/build_data.py` | Makes `data/protests.json` from an export of the protest database. |
 | `tools/build_basemap.py` | Makes `data/basemap.json` from Natural Earth files. |
+| `tools/build_detail.py` | Makes `data/map/` from Natural Earth files. |
 | `og.png`, `favicon.svg` | Preview image for shared links, and the site icon. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 
@@ -81,6 +83,8 @@ To look at the site on your own computer, serve the folder (`python3 -m http.ser
 
 The export itself is not kept here, because it also holds the reports that are not counted.
 
+The map comes in a dark and a light version (the Dark and Light buttons; `?map=light` in the address). Everything it draws is on this site, so a visitor's browser contacts no other website for the map. `data/map/` only needs a new build when Natural Earth changes: download the files named at the top of `tools/build_detail.py` into an empty folder and run `python3 -I tools/build_detail.py <that folder> data/map` (about two minutes).
+
 `data/basemap.json` only needs a new build when a protest is added in a country that has no name on the map yet. Download the three files named at the top of `tools/build_basemap.py` into an empty folder and run `python3 -I tools/build_basemap.py <that folder> data/protests.json data/basemap.json`.
 
 ## The form for additions
@@ -94,7 +98,7 @@ The site sets no cookies, has no trackers and loads nothing from other websites:
 ## Credits
 
 - Sources of the protests: named with every protest on the site.
-- Land, borders and lakes: [Natural Earth](https://www.naturalearthdata.com/), public domain. Country borders follow the set that the Netherlands recognises.
+- Land, borders, lakes, built-up areas, rivers, roads, railways and towns: [Natural Earth](https://www.naturalearthdata.com/), public domain. Country borders follow the set that the Netherlands recognises.
 - Map library: [Leaflet](https://leafletjs.com/), BSD 2-Clause licence (`assets/leaflet/LICENSE`).
 
 ## Map styles
