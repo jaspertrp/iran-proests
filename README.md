@@ -28,6 +28,14 @@ Map and data: Jasper Roest, The Right Place.
 - The protests of one place lie around it as a round pile, the first in the middle and later ones further out. Zoomed out, a pile is pressed together; a click on it zooms in to where every dot lies free. A click on a dot opens that protest.
 - Inside Iran a place is a square of 0.01 degree (about 1 km), so neighbourhoods and nearby towns stay apart. Abroad a place is a square of 0.1 degree (about 10 km), so one city is one place.
 
+## Posts and videos
+
+A protest whose sources include a post on X, Telegram or Instagram, a YouTube video or a video on Wikimedia Commons shows it in its panel under "Posts and videos". It is not loaded until the visitor clicks "Show the post" or "Play the video"; only then does the browser contact that site, which then sees the visit. The switch "Show posts right away on this device" loads the first three at once and is kept in the visitor's own browser. A post that was found removed when it was checked shows its text and links only.
+
+The site's security policy allows frames from platform.twitter.com, t.me, www.instagram.com and www.youtube-nocookie.com, and video from commons.wikimedia.org and upload.wikimedia.org. Nothing else is loaded from another site.
+
+The filter "With a post or video" (`media=1` in the address) shows only the protests that have one. A small gold triangle marks them in the list and the news.
+
 ## Files
 
 | File | What it is |

@@ -182,7 +182,7 @@ select {
 .rowbtn .when { width: 92px; flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rowbtn .body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .rowbtn .place { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.rowbtn .place span:last-child, .rowbtn .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowbtn .place > span:nth-child(2), .rowbtn .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowbtn .what { font-size: 12px; color: var(--muted); }
 
 /* Timeline */
@@ -308,3 +308,17 @@ select {
 .newsitem:hover { background: var(--hover); }
 .newsitem .place { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 .newsitem .what { font-size: 13px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Posts and videos */
+.vid { flex: none; width: 0; height: 0; margin-left: 2px; border-style: solid; border-width: 4px 0 4px 7px; border-color: transparent transparent transparent var(--gold); opacity: 0.85; }
+.mediabox { display: flex; flex-direction: column; gap: 8px; }
+.post.media { gap: 8px; }
+.post.gone { opacity: 0.7; }
+.btn.play { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; }
+.btn.play .tri { width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent var(--gold); }
+.frame iframe { display: block; width: 100%; height: 480px; border: 0; border-radius: 6px; background: var(--bg); }
+.frame.f-t iframe { height: 420px; }
+.frame.f-ig iframe { height: 620px; }
+.frame.f-yt iframe { height: auto; aspect-ratio: 16 / 9; }
+.frame video { display: block; width: 100%; max-height: 70vh; border-radius: 6px; background: #000; }
+.check.small { font-size: 12px; color: var(--muted); }

@@ -57,7 +57,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", links: false, style: "small", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, links: false, style: "small", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -204,6 +204,62 @@
 
   function regionOf(p) { return p.group === "in" ? p.province : p.country; }
 
+  // ---------- posts and videos ----------
+
+  // A post on X, Telegram, Instagram or YouTube, or a video on Wikimedia Commons, can be shown inside the protest panel.
+  // Nothing is loaded from those sites until the visitor asks for it.
+  var MEDIA_LABEL = { x: "Post on X", t: "Post on Telegram", ig: "Post on Instagram", yt: "Video on YouTube", c: "Video on Wikimedia Commons" };
+  var MEDIA_SITE = { x: "x.com", t: "t.me", ig: "instagram.com", yt: "youtube.com", c: "Wikimedia Commons" };
+  var MEDIA_GONE = { "Deleted / unavailable": "removed", "Account suspended": "account suspended" };
+
+  // The page that the Wayback Machine keeps a copy of, or null.
+  function unarchive(link) {
+    var kept = link.match(/^https?:\/\/web\.archive\.org\/web\/[^/]+\/(https?:\/.+)$/);
+    return kept ? kept[1].replace(/^(https?:\/)(?!\/)/, "$1/") : null;
+  }
+
+  function mediaOfLink(link) {
+    var m = link.match(/^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status(?:es)?\/(\d+)/);
+    if (m) return { kind: "x", key: "x" + m[2], account: "@" + m[1], href: "https://x.com/" + m[1] + "/status/" + m[2], src: "https://platform.twitter.com/embed/Tweet.html?id=" + m[2] + "&theme=dark&dnt=true&lang=en" };
+    m = link.match(/^https?:\/\/t\.me\/(?:s\/)?([A-Za-z0-9_]{4,})\/(\d+)/);
+    if (m) return { kind: "t", key: "t" + m[1].toLowerCase() + "/" + m[2], account: m[1], href: "https://t.me/" + m[1] + "/" + m[2], src: "https://t.me/" + m[1] + "/" + m[2] + "?embed=1&mode=tme&dark=1" };
+    m = link.match(/^https?:\/\/(?:www\.)?instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:p|reel|tv)\/([A-Za-z0-9_-]+)/);
+    if (m) return { kind: "ig", key: "ig" + m[1], account: "", href: "https://www.instagram.com/p/" + m[1] + "/", src: "https://www.instagram.com/p/" + m[1] + "/embed/" };
+    m = link.match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    if (m) return { kind: "yt", key: "yt" + m[1], account: "", href: "https://www.youtube.com/watch?v=" + m[1], src: "https://www.youtube-nocookie.com/embed/" + m[1] };
+    m = link.match(/^https?:\/\/commons\.wikimedia\.org\/wiki\/File:([^?#]+\.(?:webm|ogv|mp4))/i);
+    if (m) return { kind: "c", key: "c" + m[1], account: "", href: "https://commons.wikimedia.org/wiki/File:" + m[1], src: "https://commons.wikimedia.org/wiki/Special:FilePath/" + m[1] };
+    return null;
+  }
+
+  // The posts and videos of one protest, from its source links and its stored posts on X, each once.
+  function mediaItems(urls, posts) {
+    var items = [];
+    var byKey = new Map();
+    function add(link, archive) {
+      var item = mediaOfLink(link);
+      if (!item) return null;
+      var seen = byKey.get(item.key);
+      if (seen) { if (archive && !seen.archive) seen.archive = archive; return seen; }
+      item.archive = archive;
+      item.date = "";
+      item.text = "";
+      item.gone = "";
+      byKey.set(item.key, item);
+      items.push(item);
+      return item;
+    }
+    urls.forEach(function (link) { var kept = unarchive(link); if (kept) add(kept, link); else add(link, ""); });
+    posts.forEach(function (post) {
+      var item = add(post[1] || "", "");
+      if (!item) return;
+      if (post[2] && !item.date) item.date = post[2];
+      if (post[3] && !item.text) item.text = post[3];
+      if (MEDIA_GONE[post[4]]) item.gone = MEDIA_GONE[post[4]];
+    });
+    return items;
+  }
+
   function buildData(raw) {
     var S = raw.strings;
     var protests = raw.rows.map(function (r) {
@@ -241,6 +297,11 @@
       };
     });
     protests.sort(function (a, b) { return a.day - b.day || a.row - b.row; });
+    var posts = raw.xposts || {};
+    protests.forEach(function (p) {
+      p.mediaItems = mediaItems(p.urls, posts[String(p.row)] || []);
+      p.media = p.mediaItems.some(function (item) { return !item.gone; });
+    });
 
     var accs = new Map();
     var byRow = new Map();
@@ -309,7 +370,7 @@
     return sum;
   }
 
-  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.q); }
+  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.media || state.q); }
 
   function rank(counts) {
     var out = [];
@@ -325,6 +386,7 @@
       if (state.region && it.group !== state.region) return false;
       if (state.country && it.country !== state.country) return false;
       if (state.prov && it.province !== state.prov) return false;
+      if (state.media && !it.media) return false;
       for (var i = 0; i < tokens.length; i++) { if (it.search.indexOf(tokens[i]) < 0) return false; }
       return true;
     });
@@ -393,6 +455,7 @@
     state.type = TYPES.some(function (type) { return type.id === params.get("type"); }) ? params.get("type") : "";
     state.country = params.get("country") || "";
     state.prov = params.get("prov") || "";
+    state.media = params.get("media") === "1";
     state.sort = SORTS.some(function (sort) { return sort.id === params.get("sort"); }) ? params.get("sort") : "new";
     state.style = ["big", "dots"].indexOf(params.get("style")) >= 0 ? params.get("style") : "small";
     state.q = params.get("q") || "";
@@ -405,6 +468,7 @@
     if (state.type) params.set("type", state.type);
     if (state.country) params.set("country", state.country);
     if (state.prov) params.set("prov", state.prov);
+    if (state.media) params.set("media", "1");
     if (state.sort !== "new") params.set("sort", state.sort);
     if (state.style !== "small") params.set("style", state.style);
     if (state.q) params.set("q", state.q);
@@ -1465,6 +1529,7 @@
     $("prov").value = state.prov;
     $("sort").value = state.sort;
     $("links").checked = state.links;
+    $("media").checked = state.media;
     $("links-label").hidden = state.view !== "map";
     $("legend-links").hidden = !state.links;
     Array.prototype.forEach.call(document.querySelectorAll("[data-style]"), function (button) {
@@ -1606,7 +1671,7 @@
     if (box.hidden) return;
     if (!listInner) { listInner = el("ol"); box.appendChild(listInner); }
     // A new set of filters or a new period starts the list from its top again; opening a protest does not.
-    var signature = [state.region, state.type, state.country, state.prov, state.q, state.from, state.to, state.sort].join("|");
+    var signature = [state.region, state.type, state.country, state.prov, state.media, state.q, state.from, state.to, state.sort].join("|");
     if (listItems !== signature) { listItems = signature; box.scrollTop = 0; }
     var rows = ordered();
     $("list-count").textContent = rows.length === 0 ? "No protests match these filters" : plural(rows.length, "protest", "protests");
@@ -1624,7 +1689,7 @@
     var button = el("button", { type: "button", class: "rowbtn" + (it.row === state.row ? " on" : ""), onclick: function () { openProtest(it.row, true); } },
       el("span", { class: "when", text: formatDate(it.date) }),
       el("span", { class: "body" },
-        el("span", { class: "place" }, symbol(it.type), el("span", { text: where })),
+        el("span", { class: "place" }, symbol(it.type), el("span", { text: where }), mediaMark(it)),
         el("span", { class: "what", text: it.what || TYPES[it.type].one })));
     var item = el("li", null, button);
     item.style.top = index * ROW + "px";
@@ -1677,7 +1742,7 @@
     var region = regionOf(it);
     var where = prisons > 1 ? "Hunger strike in " + fmt(prisons) + " prisons" : (it.name || "Untitled") + (region !== "" && region !== it.name ? ", " + region : "");
     return el("li", null, el("button", { type: "button", class: "newsitem", onclick: function () { openProtest(it.row, true); } },
-      el("span", { class: "place" }, symbol(it.type), el("span", { text: where })),
+      el("span", { class: "place" }, symbol(it.type), el("span", { text: where }), prisons > 1 ? null : mediaMark(it)),
       el("span", { class: "what", text: it.what || TYPES[it.type].one })));
   }
 
@@ -1818,7 +1883,6 @@
     var following = position >= 0 && position < rows.length - 1 ? rows[position + 1] : undefined;
     var place = protest.placeKey ? data.placeByKey.get(protest.placeKey) : undefined;
     var where = [protest.province, protest.country].filter(function (part) { return part !== "" && part !== protest.name; });
-    var posts = data.xposts[String(protest.row)] || [];
     return [
       el("div", { class: "bar" },
         el("span", { class: "where", text: (position >= 0 ? fmt(position + 1) + " of " + fmt(visible.length) + " · " : "") + "record " + protest.row }),
@@ -1836,6 +1900,7 @@
             protest.announced ? el("span", { class: "tag warn", title: "Known only from a public event listing that announced this rally", text: "Announced" }) : null,
             protest.js ? el("span", { class: "tag gold", text: JS_LABEL[protest.js] }) : null)),
         protest.what !== "" ? el("p", { dir: "auto", text: protest.what }) : null,
+        mediaSection(protest),
         el("section", null,
           el("h3", { text: "Sources" }),
           protest.source !== "" ? el("p", { class: "small muted", text: protest.source }) : null,
@@ -1844,17 +1909,6 @@
             : el("p", { class: "small muted", text: protest.urlsText !== "" ? protest.urlsText : "No link is stored for this protest" })),
         protest.confirmation !== "" ? el("section", null, el("h3", { text: "How it was confirmed" }), el("p", null, linkify(protest.confirmation))) : null,
         protest.jsSource !== "" ? el("section", null, el("h3", { text: "Javid Shah" }), el("p", null, linkify(protest.jsSource))) : null,
-        posts.length ? el("section", null,
-          el("h3", { text: "Posts on X" }),
-          el("div", { class: "posts" }, posts.map(function (post) {
-            var account = post[0] ? "@" + post[0].replace(/^@/, "") : "Post";
-            // "Could not load" only says that the post did not open when it was checked; the link may still work.
-            var status = post[4] && post[4] !== "Could not load" ? post[4] : "";
-            return el("div", { class: "post" },
-              el("p", { class: "small muted", text: account + (post[2] ? " · " + formatDate(post[2]) : "") + (status ? " · " + status : "") }),
-              post[3] ? el("p", { dir: "auto", text: post[3] }) : null,
-              el("p", null, ext(post[1], "Open the post")));
-          }))) : null,
         el("div", { class: "actions" },
           place && protest.type === 3 && place.prisonTotal
             ? el("button", { type: "button", class: "btn outline", onclick: function () { openPrison(place.key); } }, "All hunger strikes in " + (place.prison || place.name))
@@ -1864,6 +1918,115 @@
           copyButton(),
           formButton("Add a source or a correction", { kind: FORM_SOURCE, place: protest.name, country: protest.country, date: protest.date, row: protest.row })))
     ];
+  }
+
+  // ---------- posts and videos in the panel ----------
+
+  var mediaOpen = new Set();    // the posts the visitor opened, so that a panel built again shows them again
+  var mediaHeight = new Map();  // the height each post asked for, so that it does not jump when it is shown again
+  var MEDIA_AUTO = "iran-protests-show-media";
+
+  function mediaAuto() {
+    try { return window.localStorage.getItem(MEDIA_AUTO) === "1"; } catch (e) { return false; }
+  }
+
+  function setMediaAuto(on) {
+    try {
+      if (on) window.localStorage.setItem(MEDIA_AUTO, "1");
+      else window.localStorage.removeItem(MEDIA_AUTO);
+    } catch (e) { /* the browser keeps nothing; the switch then holds for this page only */ }
+  }
+
+  // The small play mark beside a protest that has a post or video.
+  function mediaMark(it) {
+    return it.media ? el("span", { class: "vid", title: "With a post or video", "aria-label": "with a post or video", role: "img" }) : null;
+  }
+
+  function mediaFrame(item) {
+    if (item.kind === "c") {
+      var box = el("div", { class: "frame f-c" });
+      var video = el("video", { controls: true, preload: "metadata", playsinline: true, src: item.src });
+      video.addEventListener("error", function () {
+        box.textContent = "";
+        append(box, el("p", { class: "small muted" }, "This video does not play in this browser. ", ext(item.href, "Watch it on Wikimedia Commons")));
+      });
+      append(box, video);
+      return box;
+    }
+    var frame = el("iframe", {
+      src: item.src,
+      title: MEDIA_LABEL[item.kind] + (item.account ? " by " + item.account : ""),
+      loading: "lazy",
+      referrerpolicy: "no-referrer",
+      sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation",
+      allow: "autoplay; encrypted-media; fullscreen; picture-in-picture",
+      allowfullscreen: true,
+      "data-media": item.key
+    });
+    var height = mediaHeight.get(item.key);
+    if (height) frame.style.height = height + "px";
+    return el("div", { class: "frame f-" + item.kind }, frame);
+  }
+
+  // A post loaded in the panel says how tall it wants to be: X and Telegram send a message for that, Instagram another.
+  function onMediaMessage(event) {
+    if (["https://platform.twitter.com", "https://t.me", "https://www.instagram.com"].indexOf(event.origin) < 0) return;
+    var frame = Array.prototype.find.call(document.querySelectorAll("iframe[data-media]"), function (f) { return f.contentWindow === event.source; });
+    if (!frame) return;
+    var message = event.data;
+    if (typeof message === "string") {
+      try { message = JSON.parse(message); } catch (e) { return; }
+    }
+    if (!message || typeof message !== "object") return;
+    var height = 0;
+    var x = message["twttr.embed"];
+    if (x && x.method === "twttr.private.resize" && x.params && x.params[0]) height = Number(x.params[0].height);
+    else if (message.event === "resize") height = Number(message.height);
+    else if (message.type === "MEASURE" && message.details) height = Number(message.details.height);
+    if (!(height > 40 && height < 4000)) return;
+    height = Math.ceil(height);
+    frame.style.height = height + "px";
+    mediaHeight.set(frame.getAttribute("data-media"), height);
+  }
+
+  function mediaCard(item, auto) {
+    var card = el("div", { class: "post media" + (item.gone ? " gone" : "") },
+      el("p", { class: "small muted", text: [MEDIA_LABEL[item.kind], item.account, item.date ? formatDate(item.date) : "", item.gone].filter(Boolean).join(" · ") }),
+      item.text ? el("p", { dir: "auto", text: item.text }) : null);
+    var links = el("p", { class: "small" }, ext(item.href, "Open on " + MEDIA_SITE[item.kind]), item.archive ? [" · ", ext(item.archive, "archived copy")] : null);
+    if (item.gone) { append(card, links); return card; }
+    var slot = el("div", { class: "slot" });
+    function show() {
+      mediaOpen.add(item.key);
+      slot.textContent = "";
+      append(slot, mediaFrame(item));
+    }
+    if (auto || mediaOpen.has(item.key)) show();
+    else {
+      append(slot, el("button", { type: "button", class: "btn outline play", "data-key": "media-" + item.key, title: "Loads it from " + MEDIA_SITE[item.kind], onclick: show },
+        el("span", { class: "tri", "aria-hidden": "true" }), item.kind === "c" || item.kind === "yt" ? "Play the video" : "Show the post"));
+    }
+    append(card, [slot, links]);
+    return card;
+  }
+
+  function mediaSection(protest) {
+    var items = protest.mediaItems;
+    if (!items.length) return null;
+    var auto = mediaAuto();
+    var shown = 0;
+    return el("section", { class: "mediabox" },
+      el("h3", { text: items.length === 1 ? (items[0].kind === "c" || items[0].kind === "yt" ? "Video" : "Post") : "Posts and videos" }),
+      el("div", { class: "posts" }, items.map(function (item) {
+        // With the switch on, the first three load at once and the rest wait for a click.
+        var now = auto && !item.gone && shown < 3;
+        if (now) shown += 1;
+        return mediaCard(item, now);
+      })),
+      protest.media ? el("p", { class: "small muted", text: "A post loads from its own site only when you ask for it; that site then sees your visit. Some of these sites are blocked in Iran." }) : null,
+      protest.media ? el("label", { class: "check small" },
+        el("input", { type: "checkbox", "data-key": "media-auto", checked: auto, onchange: function (event) { setMediaAuto(event.target.checked); renderPanel(); } }),
+        " Show posts right away on this device") : null);
   }
 
   var panelFor = "";
@@ -1927,7 +2090,9 @@
     }
     // While the timeline plays, the numbers in the panel follow a few times a second, not at every step.
     var now = Date.now();
-    if (!playTimer || now - panelAt > 240) { panelAt = now; renderPanel(); }
+    // A protest with a post or video open is not built again while playing: that would load the post again.
+    var holding = playTimer && state.row && panelFor === "p" + state.row && $("panel").querySelector("[data-media], video");
+    if (!playTimer || (now - panelAt > 240 && !holding)) { panelAt = now; renderPanel(); }
     drawList();
     writeHash(Boolean(o.push));
   }
@@ -1988,7 +2153,7 @@
 
   function clearFilters() {
     $("search").value = "";
-    setFilter({ region: "", type: "", country: "", prov: "", q: "" }, true);
+    setFilter({ region: "", type: "", country: "", prov: "", media: false, q: "" }, true);
   }
 
   function setRange(from, to) {
@@ -2051,6 +2216,8 @@
     });
     $("sort").addEventListener("change", function () { state.sort = $("sort").value; listItems = ""; refresh({ base: false }); });
     $("links").addEventListener("change", function () { state.links = $("links").checked; refresh({ base: false }); });
+    $("media").addEventListener("change", function () { setFilter({ media: $("media").checked }, "if none"); });
+    window.addEventListener("message", onMediaMessage);
     $("clear").addEventListener("click", clearFilters);
     $("fit-world").addEventListener("click", function () { fitTo(WORLD, 5); });
     $("fit-iran").addEventListener("click", function () { fitTo(IRAN, 8); });

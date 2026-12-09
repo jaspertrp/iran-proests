@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src https://commons.wikimedia.org https://upload.wikimedia.org; frame-src https://platform.twitter.com https://t.me https://www.instagram.com https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Iranians stand united against the regime: map of the protests</title>
   <meta name="description" content="An interactive map of protests by Iranians since 28 December 2025, inside Iran and in cities around the world, with the sources for each one.">
   <meta name="theme-color" content="#0b0f17">
@@ -20,7 +20,7 @@
   <meta name="twitter:image" content="https://jaspertrp.github.io/iran-proests/og-lion.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-  <link rel="stylesheet" href="assets/style.css?v=20261209c">
+  <link rel="stylesheet" href="assets/style.css?v=20261209d">
 </head>
 <body>
   <div id="app" class="loading">
@@ -50,6 +50,7 @@
         <select id="kind" aria-label="Kind of protest"></select>
         <select id="country" aria-label="Country abroad"></select>
         <select id="prov" aria-label="Province of Iran"></select>
+        <label class="check"><input type="checkbox" id="media"> With a post or video</label>
         <label class="check" id="links-label"><input type="checkbox" id="links"> Lines to Tehran</label>
       </div>
       <button type="button" id="clear" class="btn ghost" hidden>Clear filters</button>
@@ -111,6 +112,6 @@
   </div>
   <noscript><p class="noscript">This map needs JavaScript. The data behind it is in the file data/protests.json.</p></noscript>
   <script src="assets/leaflet/leaflet.js"></script>
-  <script src="assets/app.js?v=20261209c"></script>
+  <script src="assets/app.js?v=20261209d"></script>
 </body>
 </html>
