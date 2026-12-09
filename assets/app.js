@@ -1742,7 +1742,7 @@
         el("p", { text: "A protest is counted when a public source gives its place and its day, so the real number is higher. Counted are rallies and marches, strikes, prison hunger strikes, and slogans and posters on walls." }),
         data.announced > 0 ? el("p", { text: fmt(data.announced) + " rallies abroad are known only from a public event listing that announced them. They carry the tag \u201cAnnounced\u201d." }) : null,
         FORM_URL ? el("p", null, "Know one that is missing, or a better source? ", ext(formLink({ kind: FORM_NEW }), "Add it through the form")) : null,
-        el("p", { text: "Main sources: Iran Human Rights Monitor, Iran International, HRANA, NCRI, Iran Monitor, ISW-CTP, INSS, FDD, Vahid Online, Kayhan London, Independent Persian, Manoto, Hengaw, Wikipedia, the Crowd Counting Consortium, labour and retirees' channels, city assembly registers and local news. Each protest lists its own sources." }),
+        el("p", { text: "Main sources: Iran Human Rights Monitor, Iran International, HRANA, NCRI, Iran News Update, Iran Monitor, ISW-CTP, INSS, FDD, Vahid Online, Kayhan London, Independent Persian, Manoto, Hengaw, Wikipedia, the Crowd Counting Consortium, labour and retirees' channels, city assembly registers and local news. Each protest lists its own sources." }),
         el("p", null, "Data as of " + formatDate(data.asOf) + ". Map: Jasper Roest - The Right Place. ", ext(REPO_URL, "Data and code on GitHub"))));
   }
 
