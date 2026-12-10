@@ -55,7 +55,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, links: false, style: "small", base: "dark", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, fresh: false, links: false, style: "small", base: "dark", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -368,7 +368,7 @@
     return sum;
   }
 
-  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.media || state.q); }
+  function hasFilters() { return Boolean(state.region || state.type || state.country || state.prov || state.media || state.fresh || state.q); }
 
   function rank(counts) {
     var out = [];
@@ -385,6 +385,7 @@
       if (state.country && it.country !== state.country) return false;
       if (state.prov && it.province !== state.prov) return false;
       if (state.media && !it.media) return false;
+      if (state.fresh && !(it.row > freshRow)) return false;
       for (var i = 0; i < tokens.length; i++) { if (it.search.indexOf(tokens[i]) < 0) return false; }
       return true;
     });
@@ -1113,6 +1114,7 @@
     if (node) {
       node.style.background = t.water;
       node.classList.toggle("map-light", t.labels === "light");
+      node.classList.toggle("dimmed", !!intro && t.labels === "light");
     }
     if (map) {
       if (shownCredit) map.attributionControl.removeAttribution(shownCredit);
@@ -1760,6 +1762,8 @@
   function startIntro() {
     if (reducedMotion() || state.view !== "map" || state.row || state.key) return;
     intro = { phase: "lines", timer: 0, frame: 0, canvas: null, places: [], begun: 0 };
+    // The golden lines and the lion are made of light: on a light map the map itself is dimmed for as long as they show.
+    $("map").classList.toggle("dimmed", themeOf().labels === "light");
     linksDrawn = "";
     paint();
     intro.timer = window.setTimeout(flyIntro, INTRO_HOLD);
@@ -1770,6 +1774,7 @@
     window.clearTimeout(intro.timer);
     window.cancelAnimationFrame(intro.frame);
     if (intro.canvas) intro.canvas.remove();
+    $("map").classList.remove("dimmed");
     intro = null;
     linksDrawn = "";
   }
@@ -1965,6 +1970,13 @@
     if (s.places > 0) parts.push(plural(s.places, "place", "places") + " inside Iran");
     if (s.cities > 0) parts.push(plural(s.cities, "city", "cities") + " in " + plural(s.countries, "country", "countries") + " abroad");
     $("summary").textContent = plural(s.protests, "protest", "protests") + (parts.length ? " in " + parts.join(" and ") : "");
+    var jump = $("jump-news");
+    if (jump) {
+      var last = data.protests.reduce(function (best, it) { return !best || it.day > best.day ? it : best; }, null);
+      var that = last ? data.protests.filter(function (it) { return it.day === last.day; }).length : 0;
+      jump.hidden = !last || Boolean(state.row || state.key);
+      if (last) $("jump-text").textContent = "Latest: " + formatDate(last.date) + ", " + plural(that, "protest", "protests") + (freshCount ? " \u00b7 " + fmt(freshCount) + " new since your last visit" : "");
+    }
     $("tab-map").setAttribute("aria-pressed", String(state.view === "map"));
     $("tab-list").setAttribute("aria-pressed", String(state.view === "list"));
     if ($("search").value !== state.q && document.activeElement !== $("search")) $("search").value = state.q;
@@ -2183,6 +2195,40 @@
         expanded[slot] ? "Show fewer" : "Show all " + items.length) : null);
   }
 
+  // ---------- since your last visit ----------
+
+  // Kept in this browser only, never sent anywhere: the highest record number that was there at the visit before
+  // this one, and the day of that visit. Records above that number were added since, whatever day they are about.
+  var VISIT = "iran-protests-visit";
+  var freshRow = 0;     // 0: a first visit, or no memory in this browser; nothing is marked then
+  var freshSince = "";
+  var freshCount = 0;
+
+  function markVisit() {
+    var top = 0;
+    data.protests.forEach(function (it) { if (it.row > top) top = it.row; });
+    try {
+      var now = Date.now();
+      var saved = JSON.parse(window.localStorage.getItem(VISIT) || "null");
+      if (!saved || typeof saved.row !== "number") saved = { row: top, at: now, before: 0, beforeAt: 0 };
+      // After six hours a visit counts as a new one; within them the marks of this visit stay as they are.
+      else if (now - saved.at > 6 * 3600 * 1000) saved = { row: Math.max(top, saved.row), at: now, before: saved.row, beforeAt: saved.at };
+      window.localStorage.setItem(VISIT, JSON.stringify(saved));
+      freshRow = saved.before || 0;
+      freshSince = saved.beforeAt ? new Date(saved.beforeAt).toISOString().slice(0, 10) : "";
+    } catch (e) { freshRow = 0; }
+    freshCount = freshRow ? data.protests.filter(function (it) { return it.row > freshRow; }).length : 0;
+    if (!freshCount) state.fresh = false;
+  }
+
+  function freshLine() {
+    if (!freshCount) return null;
+    return el("p", { class: "freshline" },
+      el("span", { class: "tag gold", text: fmt(freshCount) + " new" }),
+      el("span", { text: " since your last visit" + (freshSince ? " on " + formatDate(freshSince) : "") + ". " }),
+      el("button", { type: "button", class: "link", "data-key": "fresh", onclick: function () { setFilter({ fresh: !state.fresh }, false); } }, state.fresh ? "Show all protests again" : "Show only these"));
+  }
+
   // The side panel opens with the numbers in one row and, under them, the news: the newest protests first.
   var NEWS_STEP = 15;
   var PRISON = 3;   // the place of the prison hunger strikes in TYPES
@@ -2194,7 +2240,8 @@
     var region = regionOf(it);
     var where = prisons > 1 ? "Hunger strike in " + fmt(prisons) + " prisons" : (it.name || "Untitled") + (region !== "" && region !== it.name ? ", " + region : "");
     return el("li", null, el("button", { type: "button", class: "newsitem", onclick: function () { openProtest(it.row, true); } },
-      el("span", { class: "place" }, symbol(it.type), el("span", { text: where }), prisons > 1 ? null : mediaMark(it)),
+      el("span", { class: "place" }, symbol(it.type), el("span", { text: where }), prisons > 1 ? null : mediaMark(it),
+        freshRow && it.row > freshRow && prisons <= 1 ? el("span", { class: "tag gold fresh", text: "new" }) : null),
       el("span", { class: "what", text: it.what || TYPES[it.type].one })));
   }
 
@@ -2231,8 +2278,9 @@
     });
     return el("section", { class: "newsbox" },
       el("div", { class: "newshead" },
-        el("h3", { text: "Latest protests" }),
-        el("span", { class: "small muted", text: fmt(week) + " in the last 7 days" })),
+        el("h3", { text: state.fresh ? "New since your last visit" : "Latest protests" }),
+        el("span", { class: "small muted" }, fmt(week) + " in the last 7 days \u00b7 ", el("a", { href: "feed.xml", target: "_blank", rel: "noopener", title: "Follow the latest protests in a feed reader" }, "Feed"))),
+      freshLine(),
       el("div", { class: "newsfeed" }, parts),
       entries.length > newsShown ? el("button", { type: "button", class: "btn ghost", "data-key": "more-news", onclick: function () { newsShown += NEWS_STEP * 2; renderPanel(); } }, "Show older protests") : null);
   }
@@ -2260,6 +2308,8 @@
         data.announced > 0 ? el("p", { text: fmt(data.announced) + " rallies abroad are known only from a public event listing that announced them. They carry the tag \u201cAnnounced\u201d." }) : null,
         FORM_URL ? el("p", null, "Know one that is missing, or a better source? ", ext(formLink({ kind: FORM_NEW }), "Add it through the form")) : null,
         el("p", { text: "Main sources: Iran Human Rights Monitor, Iran International, HRANA, NCRI, Iran News Update, Iran Monitor, ISW-CTP, INSS, FDD, Vahid Online, Kayhan London, Independent Persian, Manoto, Hengaw, Wikipedia, the Crowd Counting Consortium, labour and retirees' channels, city assembly registers and local news. Each protest lists its own sources." }),
+        el("p", { text: "This site sets no cookies and loads nothing from other websites. A post or video is fetched from X, Telegram, Instagram, YouTube or Wikimedia Commons only after you press its button; that website then sees your visit. What was new since your last visit is remembered in your own browser only." }),
+        el("p", null, "Maps: Natural Earth; streets of Iran \u00a9 OpenStreetMap contributors; relief from the Mapzen terrain tiles (USGS, NOAA and others); satellite picture NASA Blue Marble. ", ext(REPO_URL + "#credits", "All credits")),
         el("p", null, "Data as of " + formatDate(data.asOf) + ". Map: Jasper Roest - The Right Place. ", ext(REPO_URL, "Data and code on GitHub"))));
   }
 
@@ -2523,6 +2573,7 @@
     renderHeader();
     renderFilters();
     $("map").hidden = state.view !== "map";
+    $("map").parentNode.classList.toggle("as-list", state.view === "list");
     $("list").hidden = state.view !== "list";
     $("mapctl").hidden = state.view !== "map";
     $("legend").hidden = state.view !== "map";
@@ -2607,7 +2658,7 @@
 
   function clearFilters() {
     $("search").value = "";
-    setFilter({ region: "", type: "", country: "", prov: "", media: false, q: "" }, true);
+    setFilter({ region: "", type: "", country: "", prov: "", media: false, fresh: false, q: "" }, true);
   }
 
   function setRange(from, to) {
@@ -2673,6 +2724,10 @@
     $("media").addEventListener("change", function () { setFilter({ media: $("media").checked }, "if none"); });
     window.addEventListener("message", onMediaMessage);
     $("clear").addEventListener("click", clearFilters);
+    $("jump-news").addEventListener("click", function () {
+      var news = document.querySelector(".newsbox");
+      if (news) news.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    });
     $("fit-world").addEventListener("click", function () { fitTo(WORLD, 5); });
     $("fit-iran").addEventListener("click", function () { fitTo(IRAN, 8); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-style]"), function (button) {
@@ -2748,6 +2803,7 @@
 
   function start(raw) {
     data = buildData(raw);
+    markVisit();
     $("app").classList.remove("loading");
     sortCountryNames();
     readHash();

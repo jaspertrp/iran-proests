@@ -18,9 +18,14 @@
   <meta property="og:url" content="https://jaspertrp.github.io/iran-protests/">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://jaspertrp.github.io/iran-protests/og-lion.png">
+  <link rel="canonical" href="https://jaspertrp.github.io/iran-protests/">
+  <link rel="alternate" type="application/atom+xml" title="Latest protests" href="feed.xml">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Protests by Iranians against the regime since 28 December 2025","description":"Protests by Iranians inside Iran and in cities around the world since 28 December 2025: rallies and marches, strikes, prison hunger strikes, and slogans and posters on walls, each with its place, its day and its public sources.","url":"https://jaspertrp.github.io/iran-protests/","creator":{"@type":"Person","name":"Jasper Roest","affiliation":{"@type":"Organization","name":"The Right Place"}},"temporalCoverage":"2025-12-28/..","spatialCoverage":"Iran and 55 other countries","isAccessibleForFree":true,"keywords":["Iran","protests","diaspora","strikes","map"],"distribution":{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://jaspertrp.github.io/iran-protests/data/protests.json"}}</script>
   <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-  <link rel="stylesheet" href="assets/style.css?v=20261210b">
+  <link rel="stylesheet" href="assets/style.css?v=20261210c">
 </head>
 <body>
   <div id="app" class="loading">
@@ -39,7 +44,7 @@
       </div>
     </header>
 
-    <div class="filters">
+    <div class="filters" role="search" aria-label="Filter the protests">
       <div class="chips" role="group" aria-label="Where">
         <button type="button" class="chip" data-region="">Everywhere</button>
         <button type="button" class="chip" data-region="in">Inside Iran</button>
@@ -55,6 +60,8 @@
       </div>
       <button type="button" id="clear" class="btn ghost" hidden>Clear filters</button>
     </div>
+
+    <button type="button" id="jump-news" class="newsjump" hidden><span id="jump-text"></span><span aria-hidden="true">↓</span></button>
 
     <main class="main">
       <section class="stage">
@@ -121,6 +128,6 @@
   </div>
   <noscript><p class="noscript">This map needs JavaScript. The data behind it is in the file data/protests.json.</p></noscript>
   <script src="assets/leaflet/leaflet.js"></script>
-  <script src="assets/app.js?v=20261210b"></script>
+  <script src="assets/app.js?v=20261210c"></script>
 </body>
 </html>

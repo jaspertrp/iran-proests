@@ -1,0 +1,22 @@
+{
+  "name": "Iranians stand united against the regime",
+  "short_name": "Iran protests",
+  "description": "Map of protests by Iranians since 28 December 2025, inside Iran and around the world.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

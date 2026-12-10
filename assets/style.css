@@ -110,6 +110,7 @@ select {
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .check input { width: 16px; height: 16px; accent-color: var(--gold); }
 .phone-only { display: none; }
+.newsjump { display: none; }
 /* The key to the types under the map, on screens where the legend on the map is left out */
 .key { display: none; list-style: none; margin: 0; padding: 8px 14px 0; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .key li { display: inline-flex; align-items: center; gap: 6px; }
@@ -285,6 +286,9 @@ select {
   .check { min-height: 40px; }
   .main { flex-direction: column; flex: none; }
   .view { flex: none; height: 54vh; height: min(54dvh, 96vw); }
+  .view.as-list { height: 72vh; height: 72dvh; }
+  .newsjump { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 16px; border: 0; border-bottom: 1px solid var(--line); background: var(--raised); font-size: 13px; text-align: left; cursor: pointer; }
+  .newsjump[hidden] { display: none; }
   .legend { display: none; }
   .key { display: flex; }
   .mapctl { left: auto; right: 10px; top: 10px; }
@@ -314,6 +318,9 @@ select {
 .sortby { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .sortby select { color: var(--text, #fff); }
 
+/* On a light map, the map is dimmed while the opening plays, so that the golden light shows. */
+#map .leaflet-land-pane, #map .leaflet-names-pane, #map .leaflet-placenames-pane { transition: filter 0.9s ease; }
+#map.dimmed .leaflet-land-pane, #map.dimmed .leaflet-names-pane, #map.dimmed .leaflet-placenames-pane { filter: brightness(0.3) saturate(0.6); }
 /* The sparks that fly to Tehran when the map opens. */
 .sparks { position: absolute; top: 0; left: 0; z-index: 640; pointer-events: none; }
 .mapctl[hidden] { display: none !important; }
@@ -323,6 +330,9 @@ select {
 .tile strong { font-size: 20px; }
 .tile span { font-size: 11px; }
 .newsbox { display: flex; flex-direction: column; gap: 10px; }
+.newshead a { color: var(--muted); text-underline-offset: 2px; }
+.freshline { font-size: 13px; }
+.tag.fresh { margin-left: 2px; padding: 0 5px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
 .newshead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .newsfeed { display: flex; flex-direction: column; gap: 6px; }
 .newsday { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line, rgba(255,255,255,.1)); font-size: 13px; font-weight: 700; }

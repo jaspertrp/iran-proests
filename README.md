@@ -46,6 +46,8 @@ The filter "With a post or video" (`media=1` in the address) shows only the prot
 | `data/basemap.json` | Land, borders, the provinces of Iran, lakes and country names, drawn under the protests when zoomed out. |
 | `data/map/` | The detailed map from zoom level 5 on, in squares listed in `index.json`: land, borders, built-up areas, rivers, roads, railways and towns (`a/` for zoom 5 to 7, `b/` from zoom 8), and for Iran the streets, parks, universities and names of quarters from OpenStreetMap (`c/` from zoom 10, `d/` with the residential streets from zoom 13). |
 | `tools/build_data.py` | Makes `data/protests.json` from an export of the protest database. |
+| `feed.xml` | An Atom feed with one entry per day for the fourteen newest days, written by `tools/build_data.py`. |
+| `manifest.webmanifest`, `icon-*.png` | Name and icons for when a visitor adds the site to a phone's home screen. |
 | `tools/build_basemap.py` | Makes `data/basemap.json` from Natural Earth files. |
 | `tools/build_detail.py` | Makes `data/map/` from Natural Earth files. |
 | `data/tiles/terrain/`, `data/tiles/satellite/` | The pictures of the Terrain and Satellite maps, 256 pixels each, as `<zoom>/<column>/<row>`, with an `index.json` that lists which exist. |
@@ -107,7 +109,7 @@ The site can show buttons that open a form for a missing protest, a source or a 
 
 ## Privacy
 
-The site sets no cookies, has no trackers and loads nothing from other websites: the map draws its own land and borders. GitHub Pages hosts the site and logs visits, as it does for every site it hosts. A source link opens the source's own website.
+The site sets no cookies, has no trackers and loads nothing from other websites: all four maps, with their pictures, streets and names, are files on the site itself. A post or video (X, Telegram, Instagram, YouTube, Wikimedia Commons) is fetched only after the visitor presses its button. The browser's own storage keeps two small things on the visitor's device and nowhere else: whether posts may load without asking, and the highest record number of the previous visit, so that the news can mark what was added since ("new since your last visit"; a visit counts as a new one after six hours). GitHub Pages hosts the site and logs visits, as it does for every site it hosts. A source link opens the source's own website.
 
 ## Credits
 
