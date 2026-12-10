@@ -44,10 +44,14 @@ The filter "With a post or video" (`media=1` in the address) shows only the prot
 | `assets/leaflet/` | Leaflet 1.9.4, the map library, with its licence. |
 | `data/protests.json` | The protests. |
 | `data/basemap.json` | Land, borders, the provinces of Iran, lakes and country names, drawn under the protests when zoomed out. |
-| `data/map/` | The detailed map from zoom level 5 on: land, borders, built-up areas, rivers, roads, railways and towns, in squares (`a/` for zoom 5 to 7, `b/` from zoom 8), listed in `index.json`. |
+| `data/map/` | The detailed map from zoom level 5 on, in squares listed in `index.json`: land, borders, built-up areas, rivers, roads, railways and towns (`a/` for zoom 5 to 7, `b/` from zoom 8), and for Iran the streets, parks, universities and names of quarters from OpenStreetMap (`c/` from zoom 10, `d/` with the residential streets from zoom 13). |
 | `tools/build_data.py` | Makes `data/protests.json` from an export of the protest database. |
 | `tools/build_basemap.py` | Makes `data/basemap.json` from Natural Earth files. |
 | `tools/build_detail.py` | Makes `data/map/` from Natural Earth files. |
+| `data/tiles/terrain/`, `data/tiles/satellite/` | The pictures of the Terrain and Satellite maps, 256 pixels each, as `<zoom>/<column>/<row>`, with an `index.json` that lists which exist. |
+| `tools/streets/` | Makes `data/map/c/` and `data/map/d/` from the OpenStreetMap file for Iran: `extract.py`, `build_streets.py`. |
+| `tools/tiles/` | Makes those pictures: `fetch_tiles.py`, `prep_ne1.py`, `build_terrain.py`, `finish.py`. |
+| `assets/thumb-*.webp` | The four small pictures in the map chooser. |
 | `og.png`, `favicon.svg` | Preview image for shared links, and the site icon. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 
@@ -83,7 +87,17 @@ To look at the site on your own computer, serve the folder (`python3 -m http.ser
 
 The export itself is not kept here, because it also holds the reports that are not counted.
 
-The map comes in a dark and a light version (the Dark and Light buttons; `?map=light` in the address). Everything it draws is on this site, so a visitor's browser contacts no other website for the map. `data/map/` only needs a new build when Natural Earth changes: download the files named at the top of `tools/build_detail.py` into an empty folder and run `python3 -I tools/build_detail.py <that folder> data/map` (about two minutes).
+The Map button offers four maps: Dark, Light, Terrain and Satellite (`?map=light`, `?map=terrain` or `?map=satellite` in the address). Everything they draw is on this site, so a visitor's browser contacts no other website for the map.
+
+- **Dark and Light** are drawn from shapes: `data/basemap.json` and `data/map/`.
+- **Terrain** is a set of pictures: Natural Earth land-cover colours, shaded with relief that is worked out from open elevation data. It covers the world to zoom level 6, the surroundings of every place with protests to level 7 and Iran to level 9.
+- **Satellite** is NASA's Blue Marble, in pictures: the world to zoom level 6, the surroundings of every place with protests to level 7 and Iran to level 8, where the imagery ends (about 500 metres per pixel). The map does not zoom in further than level 10 on this one.
+- **Streets in Iran.** From zoom level 10 on, all four maps draw the roads of Iran from OpenStreetMap, down to tertiary roads, with parks, cemeteries, universities and the names of towns, quarters and villages. From zoom level 13 the residential streets are added within 7 km of every place that has protests. The Dark and Light maps zoom in to level 14, Terrain to 12 and Satellite to 10. Street names are not drawn. Outside Iran the map keeps the main roads of Natural Earth.
+- Open sea has no pictures from zoom level 5 on, and zooming in past the last level enlarges the pictures; the borders, roads and names stay sharp because they are drawn over them.
+
+To make the streets again: download `iran-latest.osm.pbf` from download.geofabrik.de/asia/iran.html, then in an empty working folder run `python3 -I tools/streets/extract.py <the .osm.pbf file>` (needs `pip install osmium`; about five minutes) and `python3 -I tools/streets/build_streets.py data/protests.json out` (about ten minutes). Copy `out/c` and `out/d` to `data/map/`, and put the two entries of `out/streets.json` into `data/map/index.json` as `"c"` and `"d"`, each with `"scale": 10000`. The residential streets follow the places with protests, so make them again when protests are added in new towns.
+
+To make the pictures again (about 800 MB of downloads, half an hour): in an empty working folder, put Natural Earth's `ne_10m_land.geojson` and `ne_10m_lakes.geojson` in `../ne/` and the unpacked `NE1_HR_LC.tif` (naciscdn.org/naturalearth/10m/raster/NE1_HR_LC.zip) in `ne1/`, then run `fetch_tiles.py <data/protests.json>`, `prep_ne1.py`, `build_terrain.py wanted.json out/terrain`, `finish.py out`, and copy `out/terrain` and `out/satellite` to `data/tiles/`. `data/map/` only needs a new build when Natural Earth changes: download the files named at the top of `tools/build_detail.py` into an empty folder and run `python3 -I tools/build_detail.py <that folder> data/map` (about two minutes).
 
 `data/basemap.json` only needs a new build when a protest is added in a country that has no name on the map yet. Download the three files named at the top of `tools/build_basemap.py` into an empty folder and run `python3 -I tools/build_basemap.py <that folder> data/protests.json data/basemap.json`.
 
@@ -98,7 +112,22 @@ The site sets no cookies, has no trackers and loads nothing from other websites:
 ## Credits
 
 - Sources of the protests: named with every protest on the site.
-- Land, borders, lakes, built-up areas, rivers, roads, railways and towns: [Natural Earth](https://www.naturalearthdata.com/), public domain. Country borders follow the set that the Netherlands recognises.
+- Land, borders, lakes, built-up areas, rivers, roads, railways and towns: [Natural Earth](https://www.naturalearthdata.com/), public domain.
+- Streets, parks, universities and the names of quarters and villages in Iran (`data/map/c/` and `data/map/d/`): © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, from the Geofabrik extract of 9 December 2026. These two folders are a database derived from OpenStreetMap and are available under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/).
+- Terrain map, colours: Natural Earth I land cover (Tom Patterson, Natural Earth), public domain.
+- Terrain map, relief: worked out from the [terrain tiles](https://registry.opendata.aws/terrain-tiles/) that Mapzen made and Amazon hosts as open data. Their sources ask for these credits:
+  - ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+  - Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
+  - Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich;
+  - Canada terrain data contains information licensed under the Open Government Licence – Canada;
+  - Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers;
+  - Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration;
+  - Mexico terrain data source: INEGI, Continental relief, 2016;
+  - New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved);
+  - Norway terrain data © Kartverket;
+  - United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved;
+  - United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+- Satellite map: NASA Blue Marble (NASA Earth Observatory), public domain; the tiles were cut by the ModestMaps project. Country borders follow the set that the Netherlands recognises.
 - Map library: [Leaflet](https://leafletjs.com/), BSD 2-Clause licence (`assets/leaflet/LICENSE`).
 
 ## Map styles
