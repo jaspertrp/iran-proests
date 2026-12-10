@@ -103,6 +103,13 @@ To make the pictures again (about 800 MB of downloads, half an hour): in an empt
 
 `data/basemap.json` only needs a new build when a protest is added in a country that has no name on the map yet. Download the three files named at the top of `tools/build_basemap.py` into an empty folder and run `python3 -I tools/build_basemap.py <that folder> data/protests.json data/basemap.json`.
 
+## News, feed and embedding
+
+- **New since your last visit.** The news marks the records that were added since the visitor's previous visit and can show only those. The memory for this is in the visitor's own browser (see Privacy).
+- **Feed.** `feed.xml` is an Atom feed with one entry per day for the fourteen newest days. `tools/build_data.py` writes it together with the data; the address of the site is in `SITE` at the top of that script.
+- **Embedding.** `#/?embed=1` shows the map alone, with the timeline and a link to the full site, for a frame on another website; a click on a place opens the full site in a new tab, and the opening does not play. Other settings can be added, such as `#/?embed=1&map=light&region=in`. "Copy the embed code" at the bottom of the panel gives the HTML.
+- **Phones.** A line above the map names the latest day with protests and jumps to the news.
+
 ## The form for additions
 
 The site can show buttons that open a form for a missing protest, a source or a correction. Put the public link of the form in `FORM_URL` at the top of `assets/app.js`. While `FORM_URL` is empty, the buttons are not shown.

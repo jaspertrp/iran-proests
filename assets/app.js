@@ -55,7 +55,7 @@
   var PLAY_MS = 80;
 
   var data = null;
-  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, fresh: false, links: false, style: "small", base: "dark", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
+  var state = { view: "map", region: "", type: "", country: "", prov: "", media: false, fresh: false, embed: false, links: false, style: "small", base: "dark", sort: "new", q: "", from: 0, to: null, row: 0, key: "", prison: false };
   var base = [];        // the protests that pass the filters, whatever their day
   var baseAnyType = []; // the same, but for every type: for the numbers per type
   var visible = [];     // the protests of base inside the period shown
@@ -459,6 +459,8 @@
     state.style = ["big", "dots"].indexOf(params.get("style")) >= 0 ? params.get("style") : "small";
     state.q = params.get("q") || "";
     state.base = BASES.indexOf(params.get("map")) > 0 ? params.get("map") : "dark";
+    // "embed=1": the map alone, for a frame on another website. A click then opens the full site in a new tab.
+    state.embed = params.get("embed") === "1";
   }
 
   function currentHash() {
@@ -473,6 +475,7 @@
     if (state.style !== "small") params.set("style", state.style);
     if (state.q) params.set("q", state.q);
     if (state.base !== "dark") params.set("map", state.base);
+    if (state.embed) params.set("embed", "1");
     var path = state.row ? "/protest/" + state.row : state.key ? (state.prison ? "/prison/" : "/place/") + encodeURIComponent(state.key) : "/";
     var query = params.toString();
     return "#" + path + (query ? "?" + query : "");
@@ -1114,6 +1117,7 @@
     if (node) {
       node.style.background = t.water;
       node.classList.toggle("map-light", t.labels === "light");
+      node.classList.toggle("map-sat", state.base === "satellite");
       node.classList.toggle("dimmed", !!intro && t.labels === "light");
     }
     if (map) {
@@ -1644,6 +1648,7 @@
     if (state.style !== "dots") {
       var at = placeAt(event.layerPoint, coarsePointer() ? 8 : 2);
       if (!at) return;
+      if (state.embed) { openPlace(at.place.key); return; }
       clearHover();
       state.row = 0;
       state.key = at.place.key;
@@ -1661,6 +1666,7 @@
     if (!pile) return;
     clearHover();
     if (pile.free) { openProtest(protest.row, true, true); return; }
+    if (state.embed) { openPlace(pile.place.key); return; }
     var zoom = Math.floor(map.getZoom()) + 1;
     while (zoom < map.getMaxZoom() && !liesFree(pile.count, zoom)) zoom += 1;
     if (!narrowScreen()) {
@@ -1760,7 +1766,7 @@
   var intro = null;
 
   function startIntro() {
-    if (reducedMotion() || state.view !== "map" || state.row || state.key) return;
+    if (reducedMotion() || state.embed || state.view !== "map" || state.row || state.key) return;
     intro = { phase: "lines", timer: 0, frame: 0, canvas: null, places: [], begun: 0 };
     // The golden lines and the lion are made of light: on a light map the map itself is dimmed for as long as they show.
     $("map").classList.toggle("dimmed", themeOf().labels === "light");
@@ -2310,7 +2316,23 @@
         el("p", { text: "Main sources: Iran Human Rights Monitor, Iran International, HRANA, NCRI, Iran News Update, Iran Monitor, ISW-CTP, INSS, FDD, Vahid Online, Kayhan London, Independent Persian, Manoto, Hengaw, Wikipedia, the Crowd Counting Consortium, labour and retirees' channels, city assembly registers and local news. Each protest lists its own sources." }),
         el("p", { text: "This site sets no cookies and loads nothing from other websites. A post or video is fetched from X, Telegram, Instagram, YouTube or Wikimedia Commons only after you press its button; that website then sees your visit. What was new since your last visit is remembered in your own browser only." }),
         el("p", null, "Maps: Natural Earth; streets of Iran \u00a9 OpenStreetMap contributors; relief from the Mapzen terrain tiles (USGS, NOAA and others); satellite picture NASA Blue Marble. ", ext(REPO_URL + "#credits", "All credits")),
+        el("p", null, "This map can be shown on another website, with a link back to this one. ", embedButton()),
         el("p", null, "Data as of " + formatDate(data.asOf) + ". Map: Jasper Roest - The Right Place. ", ext(REPO_URL, "Data and code on GitHub"))));
+  }
+
+  // Copies the lines of HTML that place the map, without the panel and the filters, in a page of another website.
+  function embedButton() {
+    var button = el("button", { type: "button", class: "link", "data-key": "embed" }, "Copy the embed code");
+    button.addEventListener("click", function () {
+      var code = '<iframe src="' + fullAddress("/?embed=1") + '" title="Map of protests by Iranians since 28 December 2025" width="100%" height="560" style="border:0" loading="lazy"></iframe>';
+      var show = function (text) {
+        button.textContent = text;
+        window.setTimeout(function () { button.textContent = "Copy the embed code"; }, 2500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(function () { show("Embed code copied"); }, function () { show("Could not copy"); });
+      else show("Could not copy");
+    });
+    return button;
   }
 
   // Copies the address of the protest or place that is open.
@@ -2572,6 +2594,9 @@
     recomputeVisible();
     renderHeader();
     renderFilters();
+    $("app").classList.toggle("embed", state.embed);
+    $("open-full").hidden = !state.embed;
+    if (state.embed) { state.view = "map"; state.row = 0; state.key = ""; $("open-full").href = fullAddress("/"); }
     $("map").hidden = state.view !== "map";
     $("map").parentNode.classList.toggle("as-list", state.view === "list");
     $("list").hidden = state.view !== "list";
@@ -2612,6 +2637,7 @@
 
   // Opens the list of hunger strikes of the prison at a place. The map moves to it, unless it was picked on the map.
   function openPrison(key, onMap) {
+    if (state.embed) { window.open(fullAddress("/prison/" + encodeURIComponent(key)), "_blank", "noopener"); return; }
     state.row = 0;
     state.key = key;
     state.prison = true;
@@ -2621,7 +2647,11 @@
     if (!onMap && place) focusOn(place.lat, place.lon, false);
   }
 
+  // The address of the full site, for a link out of the embedded map.
+  function fullAddress(path) { return location.href.split("#")[0] + "#" + path; }
+
   function openPlace(key) {
+    if (state.embed) { window.open(fullAddress("/place/" + encodeURIComponent(key)), "_blank", "noopener"); return; }
     state.row = 0;
     state.key = key;
     state.prison = false;
@@ -2633,6 +2663,7 @@
 
   // Opens a protest. The map moves to it, unless the protest was picked on the map itself.
   function openProtest(row, push, onMap) {
+    if (state.embed) { window.open(fullAddress("/protest/" + row), "_blank", "noopener"); return; }
     state.row = row;
     state.key = "";
     state.prison = false;

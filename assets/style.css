@@ -170,6 +170,9 @@ select {
 .map-light .maplabel.province { color: rgba(30, 36, 50, 0.5); }
 .map-light .maplabel.water { color: #5f7c97; }
 .map-light .maplabel.town { color: #3d4555; text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
+.map-sat .maplabel.country { color: rgba(255, 255, 255, 0.86); text-shadow: 0 0 2px #000, 0 0 4px #000; }
+.map-sat .maplabel.province, .map-sat .maplabel.town, .map-sat .maplabel.landmark { color: rgba(255, 255, 255, 0.8); text-shadow: 0 0 2px #000, 0 0 3px #000; }
+.map-sat .maplabel.water { color: rgba(200, 222, 255, 0.82); text-shadow: 0 0 2px #000; }
 .maplabel.landmark { font-size: 10px; font-weight: 400; font-style: italic; color: rgba(214, 222, 240, 0.6); text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg); }
 .map-light .maplabel.landmark { color: #5a5470; text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
 .map-light .maplabel.place { color: #141a26; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; }
@@ -357,3 +360,17 @@ select {
 .frame.f-yt iframe { height: auto; aspect-ratio: 16 / 9; }
 .frame video { display: block; width: 100%; max-height: 70vh; border-radius: 6px; background: #000; }
 .check.small { font-size: 12px; color: var(--muted); }
+
+/* The map alone, in a frame on another website (#/?embed=1) */
+.embed .tools > :not(#open-full), .embed .filters, .embed #panel, .embed .newsjump { display: none !important; }
+.embed .top { flex-wrap: nowrap; padding-top: 8px; padding-bottom: 8px; }
+.embed .title { flex: 1 1 0; min-width: 0; }
+.embed .tools { flex: none; width: auto; }
+.embed .title h1 { font-size: 15px; }
+.embed .title h1, .embed .title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.embed #open-full { flex: none; height: 32px; padding: 0 10px; font-size: 12px; }
+.embed .mapctl.styles { display: none !important; }
+.embed .timeline { padding-top: 6px; padding-bottom: 6px; }
+#app.embed { height: 100vh; height: 100dvh; min-height: 0; }
+.embed .main { flex: 1; flex-direction: row; min-height: 0; }
+.embed .view { flex: 1; height: auto; }
